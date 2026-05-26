@@ -1,0 +1,109 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/log/global"
+	"go.opentelemetry.io/otel/propagation"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.24.0"
+)
+
+// SetupTelemetry initializes both OTLP Traces and OTLP Logs directly to the collector.
+// It returns a single shutdown function to cleanly flush all data on exit.
+func SetupTelemetry(serviceName string) (func(context.Context) error, error) {
+	ctx := context.Background()
+	cfg := GetConfig()
+
+	res, err := resource.New(ctx,
+		resource.WithAttributes(semconv.ServiceNameKey.String(serviceName)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create telemetry resource: %w", err)
+	}
+
+	traceProvider, err := initTracer(ctx, cfg, res)
+	if err != nil {
+		return nil, err
+	}
+	otel.SetTracerProvider(traceProvider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+
+	logProvider, err := initLogs(ctx, cfg, res, serviceName)
+	if err != nil {
+		return nil, err
+	}
+	global.SetLoggerProvider(logProvider)
+
+	// Bridge the standard slog package into the OpenTelemetry pipeline
+	slog.SetDefault(otelslog.NewLogger(serviceName))
+
+	// Return a unified shutdown function
+	shutdown := func(ctx context.Context) error {
+		var errs []error
+		if err := traceProvider.Shutdown(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("trace shutdown failed: %w", err))
+		}
+		if err := logProvider.Shutdown(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("log shutdown failed: %w", err))
+		}
+		if len(errs) > 0 {
+			return fmt.Errorf("telemetry shutdown errors: %v", errs)
+		}
+		return nil
+	}
+
+	return shutdown, nil
+}
+
+// initTracer configures the trace exporter and processor
+func initTracer(ctx context.Context, cfg *Config, res *resource.Resource) (*sdktrace.TracerProvider, error) {
+	exporter, err := otlptracegrpc.New(ctx,
+		otlptracegrpc.WithEndpoint(cfg.CollectorAddr),
+		otlptracegrpc.WithInsecure(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create trace exporter: %w", err)
+	}
+
+	var processor sdktrace.SpanProcessor
+	var sampler sdktrace.Sampler
+
+	if cfg.Environment == "development" {
+		processor = sdktrace.NewSimpleSpanProcessor(exporter)
+		sampler = sdktrace.AlwaysSample()
+	} else {
+		processor = sdktrace.NewBatchSpanProcessor(exporter)
+		sampler = sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1))
+	}
+
+	return sdktrace.NewTracerProvider(
+		sdktrace.WithSampler(sampler),
+		sdktrace.WithResource(res),
+		sdktrace.WithSpanProcessor(processor),
+	), nil
+}
+
+// initLogs configures the log exporter and processor
+func initLogs(ctx context.Context, cfg *Config, res *resource.Resource, serviceName string) (*sdklog.LoggerProvider, error) {
+	exporter, err := otlploggrpc.New(ctx,
+		otlploggrpc.WithEndpoint(cfg.CollectorAddr),
+		otlploggrpc.WithInsecure(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create log exporter: %w", err)
+	}
+
+	return sdklog.NewLoggerProvider(
+		sdklog.WithResource(res),
+		sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
+	), nil
+}

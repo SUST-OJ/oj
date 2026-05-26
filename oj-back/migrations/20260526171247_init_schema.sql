@@ -1,0 +1,132 @@
+-- +goose Up
+CREATE SCHEMA IF NOT EXISTS "sustoj";
+
+CREATE TYPE "sustoj"."user_type" AS ENUM ('student', 'admin', 'problem_setter');
+CREATE TYPE "sustoj"."prog_language" AS ENUM ('c', 'cpp', 'java', 'python', 'go', 'rust');
+CREATE TYPE "sustoj"."verdict_type" AS ENUM ('PENDING', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE');
+CREATE TYPE "sustoj"."prob_status" AS ENUM ('draft', 'published', 'archived');
+
+
+CREATE TABLE "sustoj"."Users" (
+                                  "id" uuid NOT NULL,
+                                  "type" "sustoj"."user_type" NOT NULL,
+                                  "full_name" varchar NOT NULL,
+                                  "username" varchar NOT NULL,
+                                  "password" text NOT NULL,
+                                  "student_email" varchar,
+                                  "email" varchar NOT NULL,
+                                  "verified" boolean NOT NULL DEFAULT false,
+                                  "created_at" timestamp NOT NULL DEFAULT now(),
+                                  "updated_at" timestamp NOT NULL DEFAULT now(),
+                                  PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."Submissions" (
+                                        "id" uuid NOT NULL,
+                                        "problem_id" uuid NOT NULL,
+                                        "source_code" text NOT NULL,
+                                        "language" "sustoj"."prog_language" NOT NULL,
+                                        "verdict" "sustoj"."verdict_type" NOT NULL,
+                                        "status" varchar,
+                                        "time_spent" int,
+                                        "average_memory_usage" int,
+                                        "created_at" timestamp NOT NULL DEFAULT now(),
+                                        "author_id" uuid NOT NULL,
+                                        PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."Testcases" (
+                                      "id" uuid NOT NULL,
+                                      "problem_id" uuid NOT NULL,
+                                      "label" varchar,
+                                      "serial" int NOT NULL,
+                                      "created_at" timestamp NOT NULL DEFAULT now(),
+                                      "updated_at" timestamp NOT NULL DEFAULT now(),
+                                      PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."Checker" (
+                                    "id" uuid NOT NULL,
+                                    "name" varchar NOT NULL,
+                                    "source_code" text NOT NULL,
+                                    "language" "sustoj"."prog_language" NOT NULL,
+                                    "is_default" boolean NOT NULL DEFAULT false,
+                                    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."ProblemSetters" (
+                                           "id" uuid NOT NULL,
+                                           "problem_id" uuid NOT NULL,
+                                           "user_id" uuid NOT NULL,
+                                           "lead" boolean NOT NULL DEFAULT false,
+                                           PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."SubmissionTestcase" (
+                                               "id" uuid NOT NULL,
+                                               "submission_id" uuid NOT NULL,
+                                               "testcase_id" uuid NOT NULL,
+                                               "verdict" "sustoj"."verdict_type" NOT NULL,
+                                               "checker_output" text NOT NULL,
+                                               "time_spent" int NOT NULL,
+                                               "memory_usage" int NOT NULL,
+                                               "serial" int NOT NULL,
+                                               PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."Problems" (
+                                     "id" uuid NOT NULL,
+                                     "title" varchar NOT NULL,
+                                     "statement" text NOT NULL,
+                                     "note" text,
+                                     "editorial" text,
+                                     "memory_limit" double precision NOT NULL,
+                                     "time_limit" double precision NOT NULL,
+                                     "tags" text[] NOT NULL DEFAULT '{}',
+                                     "checker_id" uuid,
+                                     "status" "sustoj"."prob_status" NOT NULL,
+                                     "created_at" timestamp NOT NULL DEFAULT now(),
+                                     "updated_at" timestamp NOT NULL DEFAULT now(),
+                                     "submitted_at" timestamp,
+                                     "published_at" timestamp,
+                                     PRIMARY KEY ("id")
+);
+
+
+ALTER TABLE "sustoj"."Problems" ADD CONSTRAINT "fk_problems_checker" FOREIGN KEY("checker_id") REFERENCES "sustoj"."Checker"("id");
+
+ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id");
+ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+
+ALTER TABLE "sustoj"."Submissions" ADD CONSTRAINT "fk_submissions_author" FOREIGN KEY("author_id") REFERENCES "sustoj"."Users"("id");
+ALTER TABLE "sustoj"."Submissions" ADD CONSTRAINT "fk_submissions_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+
+ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_submission" FOREIGN KEY("submission_id") REFERENCES "sustoj"."Submissions"("id");
+ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_testcase" FOREIGN KEY("testcase_id") REFERENCES "sustoj"."Testcases"("id");
+
+ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "fk_testcases_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+
+CREATE INDEX "idx_problems_tags" ON "sustoj"."Problems" USING GIN ("tags");
+CREATE INDEX "idx_submissions_problem_id" ON "sustoj"."Submissions"("problem_id");
+CREATE INDEX "idx_submissions_author_id" ON "sustoj"."Submissions"("author_id");
+
+-- +goose Down
+SELECT 'down SQL query';
+
+DROP TABLE IF EXISTS "sustoj"."SubmissionTestcase";
+DROP TABLE IF EXISTS "sustoj"."ProblemSetters";
+DROP TABLE IF EXISTS "sustoj"."Submissions";
+DROP TABLE IF EXISTS "sustoj"."Testcases";
+
+-- Problems must be dropped before Checker (because Problems references Checker)
+DROP TABLE IF EXISTS "sustoj"."Problems";
+
+DROP TABLE IF EXISTS "sustoj"."Checker";
+DROP TABLE IF EXISTS "sustoj"."Users";
+
+DROP TYPE IF EXISTS "sustoj"."user_type";
+DROP TYPE IF EXISTS "sustoj"."prog_language";
+DROP TYPE IF EXISTS "sustoj"."verdict_type";
+DROP TYPE IF EXISTS "sustoj"."prob_status";
+
+DROP SCHEMA IF EXISTS "sustoj";

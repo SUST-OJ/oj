@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: sustoj-backend-dev
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3437:3437"
+    volumes:
+      - .:/app
+    environment:
+      - APP_ENV=development
+      - PORT=3437
+      - SERVICE_NAME=sustoj-backend
+      - OTEL_COLLECTOR_ADDR=otel-collector:4317
+      - OTEL_COLLECTOR_INSECURE=true
+      - DB_DSN=postgres://sustoj:secret@db:5432/sustoj?sslmode=disable
+    depends_on:
+      - db
+      - otel-collector
+
+  db:
+    container_name: sustoj-db
+    image: postgres:16-alpine
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=sustoj
+      - POSTGRES_PASSWORD=secret
+      - POSTGRES_DB=sustoj
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  otel-collector:
+    container_name: sustoj-otel
+    image: otel/opentelemetry-collector:latest
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    depends_on:
+      jaeger:
+        condition: service_started
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    configs:
+      - source: otel-collector-config
+        target: /etc/otel-collector-config.yaml
+
+  jaeger:
+    container_name: jaeger
+    image: jaegertracing/jaeger
+    ports:
+      - "16686:16686"
+
+configs:
+  otel-collector-config:
+    content: |
+      receivers:
+        otlp:
+          protocols:
+            grpc:
+              endpoint: 0.0.0.0:4317
+            http:
+              endpoint: 0.0.0.0:4318
+      exporters:
+        otlp:
+          endpoint: jaeger:4317
+          tls:
+            insecure: true
+          retry_on_failure:
+            enabled: true
+        debug:
+            verbosity: detailed
+      service:
+        # Enable the health_check extension to keep the container alive and healthy
+        extensions: [health_check]
+        pipelines:
+          traces:
+            receivers: [otlp]
+            exporters: [otlp]
+          logs:
+            receivers: [otlp]
+            exporters: [debug]
+      extensions:
+        health_check:
+
+volumes:
+  postgres_data:
