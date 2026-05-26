@@ -1,0 +1,17 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import 'tailwindcss';
+
+* {
+    font-family: 'Inter', sans-serif;
+}
+
+@theme {
+    --color-primary: #EE964B;
+    --color-secondary: #F97738;
+    --color-background: #232323;
+    --color-background-secondary: #101010;
+}
+
+body {
+    @apply bg-background-secondary text-white;
+}

@@ -1,0 +1,5 @@
+export enum ButtonKind {
+	PRIMARY,
+	SECONDARY,
+	SECONDARY_BORDERLESS,
+}
