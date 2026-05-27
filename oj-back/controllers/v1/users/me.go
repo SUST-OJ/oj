@@ -170,10 +170,16 @@ func V1UpdateMeController(c *gin.Context) {
 	}
 
 	var updatedUser v1_models.User
-	_ = db.Get(&updatedUser, `
+	if err := db.Get(&updatedUser, `
 		SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at
-		FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
-
+		FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to fetch updated user after profile update", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data:    toUserProfileResponse(updatedUser),
