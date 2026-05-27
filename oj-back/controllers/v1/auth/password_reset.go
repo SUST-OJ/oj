@@ -52,7 +52,6 @@ func generateSecureOTP() (string, error) {
 // @Param			request	body		RequestOTPRequest	true	"Email address"
 // @Success		200		{object}	v1_models.StatusResponse
 // @Failure		400		{object}	v1_models.StatusResponse
-// @Failure		404		{object}	v1_models.StatusResponse
 // @Failure		500		{object}	v1_models.StatusResponse
 // @Router			/v1/auth/password-reset/otp [post]
 func V1RequestPasswordResetOTPController(c *gin.Context) {
