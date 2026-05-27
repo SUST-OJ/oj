@@ -1,0 +1,351 @@
+package auth
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sust-oj/back/database"
+	v1_models "sust-oj/back/models/v1"
+	"sust-oj/back/services"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+// Setup test environment
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+
+	// Connect to local dev/test database
+	dsn := os.Getenv("DB_DSN")
+	if dsn == "" {
+		dsn = "postgres://sustoj:secret@localhost:5432/sustoj?sslmode=disable"
+	}
+
+	err := database.InitDB(dsn)
+	if err != nil {
+		panic("failed to connect to test database: " + err.Error())
+	}
+
+	// Initialize S3 for test environment (standard development/testing ports)
+	err = services.InitS3("http://localhost:9000", "us-east-1", "rustfsadmin", "rustfsadmin", "sustoj-verifications")
+	if err != nil {
+		panic("failed to initialize S3 in test: " + err.Error())
+	}
+
+	// Clean database tables for testing
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."PasswordResets"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ManualVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	os.Exit(m.Run())
+}
+
+func TestSignupFlowWithOTP(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	r := gin.New()
+	r.POST("/signup/otp", V1RequestSignupOTPController)
+	r.POST("/signup", V1SignupController)
+
+	// 1. Request Signup OTP
+	otpReqBody, _ := json.Marshal(SignupOTPRequest{
+		Email: "student@gmail.com",
+	})
+	req1, _ := http.NewRequest("POST", "/signup/otp", bytes.NewBuffer(otpReqBody))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// Fetch OTP from database
+	var otpRecord v1_models.EmailVerification
+	err := db.Get(&otpRecord, `SELECT id, otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'signup'`, "student@gmail.com")
+	if err != nil {
+		t.Fatalf("failed to query signup OTP from database: %v", err)
+	}
+
+	// 2. Complete Signup with OTP
+	signupReqBody, _ := json.Marshal(SignupRequest{
+		Username: "studentotp",
+		Email:    "student@gmail.com",
+		Password: "password123",
+		FullName: "Sust Student",
+		OTP:      otpRecord.OTP,
+	})
+	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
+	req2.Header.Set("Content-Type", "application/json")
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusCreated {
+		t.Fatalf("expected status 201, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	var resp v1_models.StatusResponse
+	_ = json.Unmarshal(w2.Body.Bytes(), &resp)
+	if !resp.Success {
+		t.Fatalf("expected response success to be true")
+	}
+
+	// Verify DB entry is unverified (verified = false) since it signed up with personal email
+	var user v1_models.User
+	err = db.Get(&user, `SELECT id, verified, student_email, email FROM "sustoj"."Users" WHERE username = $1`, "studentotp")
+	if err != nil {
+		t.Fatalf("failed to query user from database: %v", err)
+	}
+
+	if user.Verified {
+		t.Errorf("expected student to be unverified initially, but verified=true")
+	}
+	if user.StudentEmail != nil {
+		t.Errorf("expected student_email to be NULL, got %v", *user.StudentEmail)
+	}
+}
+
+func TestSigninAndSignoutAndStudentVerification(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Register unverified user via OTP
+	r := gin.New()
+	r.POST("/signup/otp", V1RequestSignupOTPController)
+	r.POST("/signup", V1SignupController)
+	r.POST("/signin", V1SigninController)
+	r.POST("/signout", V1SignoutController)
+
+	// Auth Group
+	authGroup := r.Group("")
+	// Set dummy context user for tests or use RequireAuth middleware
+	// We want to test verification routes so we use a real session
+	// Let's manually register RequireAuth middleware
+	authGroup.Use(func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		token := authHeader[len("Bearer "):]
+		session, err := services.VerifySession(token)
+		if err != nil {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		var u v1_models.User
+		err = db.Get(&u, `SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at FROM "sustoj"."Users" WHERE id = $1`, session.UserID)
+		if err != nil {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		c.Set("current_user", u)
+		c.Next()
+	})
+	authGroup.POST("/verify-student/otp", V1RequestStudentVerificationOTPController)
+	authGroup.POST("/verify-student/verify", V1VerifyStudentEmailController)
+
+	// Signup
+	otpReqBody, _ := json.Marshal(SignupOTPRequest{
+		Email: "student2@gmail.com",
+	})
+	req1, _ := http.NewRequest("POST", "/signup/otp", bytes.NewBuffer(otpReqBody))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var signupOTP v1_models.EmailVerification
+	_ = db.Get(&signupOTP, `SELECT otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'signup'`, "student2@gmail.com")
+
+	signupReqBody, _ := json.Marshal(SignupRequest{
+		Username: "studentotp2",
+		Email:    "student2@gmail.com",
+		Password: "password123",
+		FullName: "Sust Student 2",
+		OTP:      signupOTP.OTP,
+	})
+	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
+	req2.Header.Set("Content-Type", "application/json")
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	// Signin (should work even if verified = false)
+	signinPayload := SigninRequest{
+		UsernameOrEmail: "studentotp2",
+		Password:        "password123",
+	}
+	body2, _ := json.Marshal(signinPayload)
+	req3, _ := http.NewRequest("POST", "/signin", bytes.NewBuffer(body2))
+	req3.Header.Set("Content-Type", "application/json")
+	req3.Header.Set("User-Agent", "Go-Test-Agent")
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+
+	var resp v1_models.StatusResponse
+	_ = json.Unmarshal(w3.Body.Bytes(), &resp)
+	dataMap := resp.Data.(map[string]interface{})
+	token := dataMap["token"].(string)
+
+	// 2. Request Student Email Verification OTP
+	studentOTPReq, _ := json.Marshal(RequestStudentOTPRequest{
+		StudentEmail: "myemail@student.sust.edu",
+	})
+	req4, _ := http.NewRequest("POST", "/verify-student/otp", bytes.NewBuffer(studentOTPReq))
+	req4.Header.Set("Content-Type", "application/json")
+	req4.Header.Set("Authorization", "Bearer "+token)
+	w4 := httptest.NewRecorder()
+	r.ServeHTTP(w4, req4)
+
+	if w4.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w4.Code, w4.Body.String())
+	}
+
+	// Fetch student verification OTP
+	var studentOTP v1_models.EmailVerification
+	err := db.Get(&studentOTP, `SELECT id, otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'student_verification'`, "myemail@student.sust.edu")
+	if err != nil {
+		t.Fatalf("failed to query student verification OTP: %v", err)
+	}
+
+	// 3. Verify Student Email Verification OTP
+	verifyReq, _ := json.Marshal(VerifyStudentOTPRequest{
+		StudentEmail: "myemail@student.sust.edu",
+		OTP:          studentOTP.OTP,
+	})
+	req5, _ := http.NewRequest("POST", "/verify-student/verify", bytes.NewBuffer(verifyReq))
+	req5.Header.Set("Content-Type", "application/json")
+	req5.Header.Set("Authorization", "Bearer "+token)
+	w5 := httptest.NewRecorder()
+	r.ServeHTTP(w5, req5)
+
+	if w5.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w5.Code, w5.Body.String())
+	}
+
+	// Check DB that user is now verified with student email linked
+	var user v1_models.User
+	err = db.Get(&user, `SELECT verified, student_email FROM "sustoj"."Users" WHERE username = $1`, "studentotp2")
+	if err != nil {
+		t.Fatalf("failed to query user: %v", err)
+	}
+
+	if !user.Verified {
+		t.Errorf("expected user to be verified after student OTP verification")
+	}
+	if user.StudentEmail == nil || *user.StudentEmail != "myemail@student.sust.edu" {
+		t.Errorf("expected student email to be myemail@student.sust.edu, got %v", user.StudentEmail)
+	}
+}
+
+func TestPasswordResetFlow(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."PasswordResets"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create user via OTP
+	r := gin.New()
+	r.POST("/signup/otp", V1RequestSignupOTPController)
+	r.POST("/signup", V1SignupController)
+	r.POST("/signin", V1SigninController)
+	r.POST("/password-reset/otp", V1RequestPasswordResetOTPController)
+	r.POST("/password-reset/reset", V1ResetPasswordController)
+
+	// Signup
+	otpReqBody, _ := json.Marshal(SignupOTPRequest{
+		Email: "reset@gmail.com",
+	})
+	req1, _ := http.NewRequest("POST", "/signup/otp", bytes.NewBuffer(otpReqBody))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var signupOTP v1_models.EmailVerification
+	_ = db.Get(&signupOTP, `SELECT otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'signup'`, "reset@gmail.com")
+
+	signupReqBody, _ := json.Marshal(SignupRequest{
+		Username: "resetuser",
+		Email:    "reset@gmail.com",
+		Password: "oldpassword",
+		FullName: "Reset User",
+		OTP:      signupOTP.OTP,
+	})
+	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
+	req2.Header.Set("Content-Type", "application/json")
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	// Signin to establish session
+	signinPayload := SigninRequest{
+		UsernameOrEmail: "resetuser",
+		Password:        "oldpassword",
+	}
+	body2, _ := json.Marshal(signinPayload)
+	req3, _ := http.NewRequest("POST", "/signin", bytes.NewBuffer(body2))
+	req3.Header.Set("Content-Type", "application/json")
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	var signinResp v1_models.StatusResponse
+	_ = json.Unmarshal(w3.Body.Bytes(), &signinResp)
+	token := signinResp.Data.(map[string]interface{})["token"].(string)
+
+	// Request Password Reset OTP
+	otpPayload := RequestOTPRequest{
+		Email: "reset@gmail.com",
+	}
+	body3, _ := json.Marshal(otpPayload)
+	req4, _ := http.NewRequest("POST", "/password-reset/otp", bytes.NewBuffer(body3))
+	req4.Header.Set("Content-Type", "application/json")
+	w4 := httptest.NewRecorder()
+	r.ServeHTTP(w4, req4)
+
+	if w4.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w4.Code, w4.Body.String())
+	}
+
+	// Fetch OTP from database
+	var otpRecord v1_models.PasswordReset
+	err := db.Get(&otpRecord, `SELECT id, otp FROM "sustoj"."PasswordResets" WHERE email = $1 AND used = false`, "reset@gmail.com")
+	if err != nil {
+		t.Fatalf("failed to query OTP: %v", err)
+	}
+
+	// Reset Password
+	resetPayload := ResetPasswordRequest{
+		Email:    "reset@gmail.com",
+		OTP:      otpRecord.OTP,
+		Password: "newpassword123",
+	}
+	body4, _ := json.Marshal(resetPayload)
+	req5, _ := http.NewRequest("POST", "/password-reset/reset", bytes.NewBuffer(body4))
+	req5.Header.Set("Content-Type", "application/json")
+	w5 := httptest.NewRecorder()
+	r.ServeHTTP(w5, req5)
+
+	if w5.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d. Body: %s", w5.Code, w5.Body.String())
+	}
+
+	// Verify all user sessions were revoked
+	var sessionCount int
+	_ = db.Get(&sessionCount, `SELECT COUNT(1) FROM "sustoj"."Sessions" WHERE token = $1`, token)
+	if sessionCount != 0 {
+		t.Errorf("expected user sessions to be revoked on password reset")
+	}
+}

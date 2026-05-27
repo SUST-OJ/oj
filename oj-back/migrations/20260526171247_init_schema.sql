@@ -3,8 +3,8 @@ CREATE SCHEMA IF NOT EXISTS "sustoj";
 
 CREATE TYPE "sustoj"."user_type" AS ENUM ('student', 'admin', 'problem_setter');
 CREATE TYPE "sustoj"."prog_language" AS ENUM ('c', 'cpp', 'java', 'python', 'go', 'rust');
-CREATE TYPE "sustoj"."verdict_type" AS ENUM ('PENDING', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE');
-CREATE TYPE "sustoj"."prob_status" AS ENUM ('draft', 'published', 'archived');
+CREATE TYPE "sustoj"."verdict_type" AS ENUM ('PENDING', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE', 'SE');
+CREATE TYPE "sustoj"."prob_status" AS ENUM ('draft', 'pending', 'published');
 
 
 CREATE TABLE "sustoj"."Users" (
@@ -40,6 +40,7 @@ CREATE TABLE "sustoj"."Testcases" (
                                       "problem_id" uuid NOT NULL,
                                       "label" varchar,
                                       "serial" int NOT NULL,
+                                      "has_output" boolean NOT NULL DEFAULT false,
                                       "created_at" timestamp NOT NULL DEFAULT now(),
                                       "updated_at" timestamp NOT NULL DEFAULT now(),
                                       PRIMARY KEY ("id")
@@ -110,9 +111,61 @@ CREATE INDEX "idx_problems_tags" ON "sustoj"."Problems" USING GIN ("tags");
 CREATE INDEX "idx_submissions_problem_id" ON "sustoj"."Submissions"("problem_id");
 CREATE INDEX "idx_submissions_author_id" ON "sustoj"."Submissions"("author_id");
 
+CREATE TABLE "sustoj"."PasswordResets" (
+                                           "id" uuid NOT NULL,
+                                           "email" varchar NOT NULL,
+                                           "otp" varchar NOT NULL,
+                                           "expires_at" timestamp NOT NULL,
+                                           "used" boolean NOT NULL DEFAULT false,
+                                           "created_at" timestamp NOT NULL DEFAULT now(),
+                                           PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."Sessions" (
+                                     "id" uuid NOT NULL,
+                                     "user_id" uuid NOT NULL,
+                                     "token" varchar NOT NULL UNIQUE,
+                                     "user_agent" varchar,
+                                     "ip_address" varchar,
+                                     "expires_at" timestamp NOT NULL,
+                                     "created_at" timestamp NOT NULL DEFAULT now(),
+                                     "last_active_at" timestamp NOT NULL DEFAULT now(),
+                                     PRIMARY KEY ("id")
+);
+
+ALTER TABLE "sustoj"."Sessions" ADD CONSTRAINT "fk_sessions_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
+
+CREATE TABLE "sustoj"."EmailVerifications" (
+                                               "id" uuid NOT NULL,
+                                               "email" varchar NOT NULL,
+                                               "otp" varchar NOT NULL,
+                                               "purpose" varchar NOT NULL,
+                                               "expires_at" timestamp NOT NULL,
+                                               "used" boolean NOT NULL DEFAULT false,
+                                               "created_at" timestamp NOT NULL DEFAULT now(),
+                                               PRIMARY KEY ("id")
+);
+
+CREATE TABLE "sustoj"."ManualVerifications" (
+                                                "id" uuid NOT NULL,
+                                                "user_id" uuid NOT NULL,
+                                                "student_id" varchar NOT NULL,
+                                                "id_card_photo_url" varchar NOT NULL,
+                                                "status" varchar NOT NULL DEFAULT 'pending',
+                                                "created_at" timestamp NOT NULL DEFAULT now(),
+                                                "updated_at" timestamp NOT NULL DEFAULT now(),
+                                                PRIMARY KEY ("id")
+);
+
+ALTER TABLE "sustoj"."ManualVerifications" ADD CONSTRAINT "fk_manual_verifications_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
+
 -- +goose Down
 SELECT 'down SQL query';
 
+DROP TABLE IF EXISTS "sustoj"."ManualVerifications";
+DROP TABLE IF EXISTS "sustoj"."EmailVerifications";
+DROP TABLE IF EXISTS "sustoj"."Sessions";
+DROP TABLE IF EXISTS "sustoj"."PasswordResets";
 DROP TABLE IF EXISTS "sustoj"."SubmissionTestcase";
 DROP TABLE IF EXISTS "sustoj"."ProblemSetters";
 DROP TABLE IF EXISTS "sustoj"."Submissions";

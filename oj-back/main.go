@@ -9,20 +9,63 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sust-oj/back/database"
 	v1 "sust-oj/back/routers/v1"
+	"sust-oj/back/services"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+
+	_ "sust-oj/back/docs"
 )
 
+// @title						SUST OJ API
+// @version					1.0
+// @description				This is the API server for SUST OJ.
+// @securityDefinitions.apikey	BearerAuth
+// @in							header
+// @name						Authorization
 func main() {
 	if err := LoadConfig(); err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
 
 	log.Println("Will listen to port ", GetConfig().Port)
+
+	// Initialize Database connection pool
+	log.Println("Connecting to database...")
+	if err := database.InitDB(GetConfig().DbDSN); err != nil {
+		log.Fatalf("failed to connect to database: %v", err)
+	}
+	log.Println("Database connection established.")
+
+	// Initialize S3 Storage service
+	log.Println("Initializing S3 storage...")
+	cfg := GetConfig()
+	if err := services.InitS3(cfg.S3Endpoint, cfg.S3Region, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3BucketName); err != nil {
+		log.Fatalf("failed to initialize S3 storage: %v", err)
+	}
+	log.Println("S3 storage initialized successfully.")
+
+	// Initialize Email service
+	log.Println("Initializing Email service...")
+	services.InitEmailService(
+		cfg.SMTPHost,
+		cfg.SMTPPort,
+		cfg.SMTPUsername,
+		cfg.SMTPPassword,
+		cfg.SMTPSender,
+	)
+	log.Println("Email service initialized successfully.")
+
+	// Start background worker for session cleanup (runs hourly)
+	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
+	defer cleanupCancel()
+	services.StartExpiredSessionCleanupWorker(cleanupCtx, 1*time.Hour)
 
 	// Initialize Unified Telemetry (Traces + Logs direct to OTel)
 	log.Println("Setting up telemetry...")
@@ -47,6 +90,12 @@ func main() {
 	// Register OTel Gin middleware (Auto-creates traces for every HTTP request)
 	r.Use(otelgin.Middleware("sustoj-backend"))
 
+	//	@Summary		Health Check
+	//	@Description	Returns the health status of the API.
+	//	@Tags			System
+	//	@Produce		json
+	//	@Success		200	{object}	map[string]string
+	//	@Router			/health [get]
 	r.GET("/health", func(c *gin.Context) {
 		ctx := c.Request.Context()
 		slog.InfoContext(ctx, "health check endpoint hit", "client_ip", c.ClientIP())
@@ -56,7 +105,29 @@ func main() {
 		})
 	})
 
-	v1.SetupV1Routes(r)
+	v1.SetupV1Routes(r, GetConfig().JudgeServerSecret)
+
+	// Swagger UI
+	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+
+	// Scalar UI (Dev Only)
+	if GetConfig().Environment == "development" {
+		r.GET("/scalar", func(c *gin.Context) {
+			html := `<!doctype html>
+<html>
+  <head>
+    <title>SUST OJ API Reference</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <script id="api-reference" data-url="/swagger/doc.json"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+  </body>
+</html>`
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+		})
+	}
 	///////////////////////////////////////////
 	// Gin setup end
 	///////////////////////////////////////////

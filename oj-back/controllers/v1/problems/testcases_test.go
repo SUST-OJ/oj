@@ -1,0 +1,243 @@
+package problems
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"sust-oj/back/database"
+	v1_models "sust-oj/back/models/v1"
+	"sust-oj/back/services"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+func createZipMultipartRequest(t *testing.T, files map[string]string) (bytes.Buffer, string) {
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+
+	// Create Zip in memory
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	for name, content := range files {
+		fw, err := zw.Create(name)
+		if err != nil {
+			t.Fatalf("failed to create zip file entry %s: %v", name, err)
+		}
+		_, err = fw.Write([]byte(content))
+		if err != nil {
+			t.Fatalf("failed to write zip file content for %s: %v", name, err)
+		}
+	}
+	zw.Close()
+
+	// Add zip_file part
+	part, err := w.CreateFormFile("zip_file", "testcases.zip")
+	if err != nil {
+		t.Fatalf("failed to create multipart zip field: %v", err)
+	}
+	_, err = part.Write(zipBuf.Bytes())
+	if err != nil {
+		t.Fatalf("failed to write zip bytes to part: %v", err)
+	}
+
+	w.Close()
+	return b, w.FormDataContentType()
+}
+
+func TestBulkUploadAndSortingFlow(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create users
+	setterID := createTestUser(t, "settertestcases", "settercases@sust.edu", v1_models.UserTypeProblemSetter)
+	setterSession, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	// Set up router group
+	r := gin.New()
+	authMid := testRequireAuthMiddleware()
+
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+	r.PUT("/problems/:id/testcases/sort", authMid, V1SortTestcasesController)
+	r.PUT("/problems/:id/testcases/:testcase_id", authMid, V1UpdateTestcaseController)
+	r.GET("/problems/:id/testcases", authMid, V1ListTestcasesController)
+	r.GET("/problems/:id/testcases/:testcase_id/file/:type", authMid, V1GetTestcaseFileController)
+	r.DELETE("/problems/:id/testcases/:testcase_id", authMid, V1DeleteTestcaseController)
+
+	// Create draft problem
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Testcase Sorting Problem",
+		Statement:   "Given array, sort it.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"sorting"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	// 1. Bulk Upload Testcases ZIP containing paired and input-only cases
+	zipFiles := map[string]string{
+		"1_sample_case.in":  "10 20\n",
+		"1_sample_case.out": "30\n",
+		"2_only_input.in":   "5 5\n", // No .out file (tests optional output requirement)
+	}
+	body, contentType := createZipMultipartRequest(t, zipFiles)
+
+	req2, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body)
+	req2.Header.Set("Content-Type", contentType)
+	req2.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for bulk upload, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	var uploadResp v1_models.StatusResponse
+	_ = json.Unmarshal(w2.Body.Bytes(), &uploadResp)
+	responseList := uploadResp.Data.([]interface{})
+
+	if len(responseList) != 2 {
+		t.Fatalf("expected 2 testcases registered, got %d", len(responseList))
+	}
+
+	tc1Map := responseList[0].(map[string]interface{})
+	tc2Map := responseList[1].(map[string]interface{})
+
+	tc1ID := tc1Map["id"].(string)
+	tc2ID := tc2Map["id"].(string)
+
+	if tc1Map["has_output"] != true {
+		t.Errorf("expected testcase 1 to have has_output = true")
+	}
+	if tc2Map["has_output"] != false {
+		t.Errorf("expected testcase 2 to have has_output = false")
+	}
+
+	// Verify DB entry for testcase 2
+	var tc2DB v1_models.Testcase
+	err := db.Get(&tc2DB, `SELECT id, serial, has_output, label FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
+	if err != nil {
+		t.Fatalf("failed to query testcase 2: %v", err)
+	}
+
+	if tc2DB.HasOutput {
+		t.Errorf("expected testcase 2 to report has_output = false in database")
+	}
+	if tc2DB.Label == nil || *tc2DB.Label != "only input" {
+		t.Errorf("expected parsed label to be 'only input', got %v", tc2DB.Label)
+	}
+
+	// 2. Fetch output file for input-only testcase (should return 404 Not Found)
+	req3, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/output", problemID, tc2ID), nil)
+	req3.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusNotFound {
+		t.Errorf("expected 404 Not Found for input-only output file, got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+
+	// 3. Fetch input file for input-only testcase (should succeed 200 OK)
+	req4, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/input", problemID, tc2ID), nil)
+	req4.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w4 := httptest.NewRecorder()
+	r.ServeHTTP(w4, req4)
+
+	if w4.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for input file download, got %d. Body: %s", w4.Code, w4.Body.String())
+	}
+
+	if w4.Body.String() != "5 5\n" {
+		t.Errorf("expected input content '5 5\n', got '%s'", w4.Body.String())
+	}
+
+	// 4. Sort Testcases manually (reorder so tc2 is first, and tc1 is second)
+	sortReq, _ := json.Marshal(SortTestcasesRequest{
+		TestcaseIDs: []uuid.UUID{uuid.MustParse(tc2ID), uuid.MustParse(tc1ID)},
+	})
+	req5, _ := http.NewRequest("PUT", fmt.Sprintf("/problems/%s/testcases/sort", problemID), bytes.NewBuffer(sortReq))
+	req5.Header.Set("Content-Type", "application/json")
+	req5.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w5 := httptest.NewRecorder()
+	r.ServeHTTP(w5, req5)
+
+	if w5.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for manual reorder, got %d. Body: %s", w5.Code, w5.Body.String())
+	}
+
+	// Verify new ordering returned by List
+	req6, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases", problemID), nil)
+	req6.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w6 := httptest.NewRecorder()
+	r.ServeHTTP(w6, req6)
+
+	var listResp v1_models.StatusResponse
+	_ = json.Unmarshal(w6.Body.Bytes(), &listResp)
+	listData := listResp.Data.([]interface{})
+
+	if len(listData) != 2 {
+		t.Fatalf("expected 2 testcases in list, got %d", len(listData))
+	}
+
+	firstItem := listData[0].(map[string]interface{})
+	if firstItem["id"].(string) != tc2ID {
+		t.Errorf("expected tc2 (only input) to be first after sorting reorder")
+	}
+
+	// 5. Update Label of testcase 1
+	renameReq, _ := json.Marshal(UpdateTestcaseRequest{
+		Label: "Custom Renamed Case",
+	})
+	req7, _ := http.NewRequest("PUT", fmt.Sprintf("/problems/%s/testcases/%s", problemID, tc1ID), bytes.NewBuffer(renameReq))
+	req7.Header.Set("Content-Type", "application/json")
+	req7.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w7 := httptest.NewRecorder()
+	r.ServeHTTP(w7, req7)
+
+	if w7.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for renaming, got %d. Body: %s", w7.Code, w7.Body.String())
+	}
+
+	// Verify renamed in DB
+	var tc1DB v1_models.Testcase
+	_ = db.Get(&tc1DB, `SELECT label FROM "sustoj"."Testcases" WHERE id = $1`, tc1ID)
+	if tc1DB.Label == nil || *tc1DB.Label != "Custom Renamed Case" {
+		t.Errorf("expected label to be 'Custom Renamed Case', got %v", tc1DB.Label)
+	}
+
+	// 6. Delete testcase 2
+	req8, _ := http.NewRequest("DELETE", fmt.Sprintf("/problems/%s/testcases/%s", problemID, tc2ID), nil)
+	req8.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w8 := httptest.NewRecorder()
+	r.ServeHTTP(w8, req8)
+
+	if w8.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for testcase delete, got %d. Body: %s", w8.Code, w8.Body.String())
+	}
+
+	// Verify deleted from database
+	var count int
+	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
+	if count != 0 {
+		t.Errorf("expected testcase 2 to be deleted from database")
+	}
+}

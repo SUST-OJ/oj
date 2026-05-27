@@ -1,6 +1,6 @@
 .env
-docs
 tmp
+.DS_Store
 
 # IDE files
 .idea

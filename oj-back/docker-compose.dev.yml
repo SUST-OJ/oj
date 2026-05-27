@@ -17,9 +17,17 @@ services:
       - OTEL_COLLECTOR_ADDR=otel-collector:4317
       - OTEL_COLLECTOR_INSECURE=true
       - DB_DSN=postgres://sustoj:secret@db:5432/sustoj?sslmode=disable
+      - S3_ENDPOINT=http://s3:9000
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - SMTP_USERNAME=
+      - SMTP_PASSWORD=
+      - SMTP_SENDER=noreply@sustoj.org
     depends_on:
       - db
       - otel-collector
+      - s3
+      - mailpit
 
   db:
     container_name: sustoj-db
@@ -53,6 +61,30 @@ services:
     image: jaegertracing/jaeger
     ports:
       - "16686:16686"
+
+  s3:
+    container_name: sustoj-s3
+    image: rustfs/rustfs:latest
+    restart: always
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - RUSTFS_ACCESS_KEY=rustfsadmin
+      - RUSTFS_SECRET_KEY=rustfsadmin
+      - RUSTFS_CONSOLE_ENABLE=true
+      - RUSTFS_ALLOW_INSECURE_DEFAULT_CREDENTIALS=true
+    volumes:
+      - rustfs_data:/data
+    command: --address :9000 --console-enable /data
+
+  mailpit:
+    container_name: sustoj-mailpit
+    image: axllent/mailpit:latest
+    restart: always
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 configs:
   otel-collector-config:
@@ -88,3 +120,4 @@ configs:
 
 volumes:
   postgres_data:
+  rustfs_data:

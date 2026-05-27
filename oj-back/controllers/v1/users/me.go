@@ -1,0 +1,545 @@
+package users
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sust-oj/back/database"
+	v1_models "sust-oj/back/models/v1"
+	"sust-oj/back/services"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
+)
+
+// UpdateMeRequest represents the payload to update self profile (name only).
+type UpdateMeRequest struct {
+	FullName string `json:"full_name" binding:"required,min=2,max=100"`
+}
+
+// RequestEmailChangeOTPRequest is the payload to initiate an email change.
+type RequestEmailChangeOTPRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+// ConfirmEmailChangeRequest is the payload to confirm an email change using an OTP.
+type ConfirmEmailChangeRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+	OTP      string `json:"otp" binding:"required,len=6"`
+}
+
+// UserProfileResponse represents the user data returned in API responses.
+type UserProfileResponse struct {
+	ID           string             `json:"id"`
+	Type         v1_models.UserType `json:"type"`
+	FullName     string             `json:"full_name"`
+	Username     string             `json:"username"`
+	StudentEmail *string            `json:"student_email,omitempty"`
+	Email        string             `json:"email"`
+	Verified     bool               `json:"verified"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+}
+
+func toUserProfileResponse(user v1_models.User) UserProfileResponse {
+	return UserProfileResponse{
+		ID:           user.ID.String(),
+		Type:         user.Type,
+		FullName:     user.FullName,
+		Username:     user.Username,
+		StudentEmail: user.StudentEmail,
+		Email:        user.Email,
+		Verified:     user.Verified,
+		CreatedAt:    user.CreatedAt,
+		UpdatedAt:    user.UpdatedAt,
+	}
+}
+
+// generateEmailChangeOTP creates a secure random 6-digit numeric OTP.
+func generateEmailChangeOTP() (string, error) {
+	var table = [...]byte{'1', '2', '3', '4', '5', '6', '7', '8', '9', '0'}
+	b := make([]byte, 6)
+	n, err := io.ReadAtLeast(rand.Reader, b, 6)
+	if n != 6 || err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = table[int(b[i])%len(table)]
+	}
+	return string(b), nil
+}
+
+// @Summary		Get Current User
+// @Description	Returns the currently authenticated user's profile.
+// @Tags			Users
+// @Produce		json
+// @Security		BearerAuth
+// @Success		200	{object}	v1_models.StatusResponse{data=UserProfileResponse}
+// @Failure		401	{object}	v1_models.StatusResponse
+// @Failure		500	{object}	v1_models.StatusResponse
+// @Router			/v1/users/me [get]
+func V1GetMeController(c *gin.Context) {
+	val, exists := c.Get("current_user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Authentication required"},
+		})
+		return
+	}
+
+	user, ok := val.(v1_models.User)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    toUserProfileResponse(user),
+	})
+}
+
+// @Summary		Update Current User
+// @Description	Updates the currently authenticated user's display name. Email changes require a separate OTP-verified flow.
+// @Tags			Users
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			request	body		UpdateMeRequest	true	"Updated profile details"
+// @Success		200		{object}	v1_models.StatusResponse{data=UserProfileResponse}
+// @Failure		400		{object}	v1_models.StatusResponse
+// @Failure		401		{object}	v1_models.StatusResponse
+// @Failure		500		{object}	v1_models.StatusResponse
+// @Router			/v1/users/me [put]
+func V1UpdateMeController(c *gin.Context) {
+	val, exists := c.Get("current_user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Authentication required"},
+		})
+		return
+	}
+	currentUser := val.(v1_models.User)
+
+	var req UpdateMeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		details := make(map[string]string)
+		var vErr validator.ValidationErrors
+		if errors.As(err, &vErr) {
+			for _, f := range vErr {
+				details[f.Field()] = "Failed validation: " + f.Tag()
+			}
+		} else {
+			details["body"] = "Invalid request JSON"
+		}
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Validation failed", Details: details},
+		})
+		return
+	}
+
+	db := database.GetDB()
+	now := time.Now().UTC()
+
+	_, err := db.Exec(
+		`UPDATE "sustoj"."Users" SET full_name = $1, updated_at = $2 WHERE id = $3`,
+		req.FullName, now, currentUser.ID,
+	)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to update user full_name", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	var updatedUser v1_models.User
+	_ = db.Get(&updatedUser, `
+		SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at
+		FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    toUserProfileResponse(updatedUser),
+	})
+}
+
+// @Summary		Request Email Change OTP
+// @Description	Sends a 6-digit OTP to the new email address to confirm an email change. Requires the current account password.
+// @Tags			Users
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			request	body		RequestEmailChangeOTPRequest	true	"New email and current password"
+// @Success		200		{object}	v1_models.StatusResponse
+// @Failure		400		{object}	v1_models.StatusResponse
+// @Failure		401		{object}	v1_models.StatusResponse
+// @Failure		409		{object}	v1_models.StatusResponse
+// @Failure		500		{object}	v1_models.StatusResponse
+// @Router			/v1/users/me/email/otp [post]
+func V1RequestEmailChangeOTPController(c *gin.Context) {
+	val, exists := c.Get("current_user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Authentication required"},
+		})
+		return
+	}
+	currentUser := val.(v1_models.User)
+
+	var req RequestEmailChangeOTPRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		details := make(map[string]string)
+		var vErr validator.ValidationErrors
+		if errors.As(err, &vErr) {
+			for _, f := range vErr {
+				details[f.Field()] = "Failed validation: " + f.Tag()
+			}
+		} else {
+			details["body"] = "Invalid request JSON"
+		}
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Validation failed", Details: details},
+		})
+		return
+	}
+
+	// Reject student.sust.edu as a personal email
+	if strings.HasSuffix(strings.ToLower(req.Email), "@student.sust.edu") {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "student.sust.edu addresses cannot be used as a personal email. Verify your student status separately.",
+			},
+		})
+		return
+	}
+
+	// Reject if new email is the same as current
+	if strings.EqualFold(req.Email, currentUser.Email) {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "New email must be different from your current email"},
+		})
+		return
+	}
+
+	// Verify current password
+	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Incorrect password"},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	// Ensure the new email is not already in use by another account
+	var emailCount int
+	if err := db.Get(&emailCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE email = $1 AND id != $2`, req.Email, currentUser.ID); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to check email uniqueness for email change OTP", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	if emailCount > 0 {
+		c.JSON(http.StatusConflict, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Email address is already in use"},
+		})
+		return
+	}
+
+	// Generate OTP and persist it
+	otp, err := generateEmailChangeOTP()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to generate email change OTP", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	id := uuid.New()
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+	createdAt := time.Now().UTC()
+
+	_, err = db.Exec(
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
+		id, strings.ToLower(req.Email), otp, expiresAt, createdAt,
+	)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to store email change OTP", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	// Send OTP to the new email address
+	if err := services.CurrentEmailService.SendEmailChangeOTP(req.Email, otp); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to send email change OTP", "error", err, "email", req.Email)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    "OTP sent to new email address",
+	})
+}
+
+// @Summary		Confirm Email Change
+// @Description	Applies an email address change after verifying the OTP sent to the new address and the current account password.
+// @Tags			Users
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			request	body		ConfirmEmailChangeRequest	true	"New email, current password, and OTP"
+// @Success		200		{object}	v1_models.StatusResponse{data=UserProfileResponse}
+// @Failure		400		{object}	v1_models.StatusResponse
+// @Failure		401		{object}	v1_models.StatusResponse
+// @Failure		409		{object}	v1_models.StatusResponse
+// @Failure		500		{object}	v1_models.StatusResponse
+// @Router			/v1/users/me/email [put]
+func V1ConfirmEmailChangeController(c *gin.Context) {
+	val, exists := c.Get("current_user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Authentication required"},
+		})
+		return
+	}
+	currentUser := val.(v1_models.User)
+
+	var req ConfirmEmailChangeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		details := make(map[string]string)
+		var vErr validator.ValidationErrors
+		if errors.As(err, &vErr) {
+			for _, f := range vErr {
+				details[f.Field()] = "Failed validation: " + f.Tag()
+			}
+		} else {
+			details["body"] = "Invalid request JSON"
+		}
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Validation failed", Details: details},
+		})
+		return
+	}
+
+	// Reject student.sust.edu
+	if strings.HasSuffix(strings.ToLower(req.Email), "@student.sust.edu") {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "student.sust.edu addresses cannot be used as a personal email.",
+			},
+		})
+		return
+	}
+
+	// Reject same-as-current
+	if strings.EqualFold(req.Email, currentUser.Email) {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "New email must be different from your current email"},
+		})
+		return
+	}
+
+	// Verify current password
+	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Incorrect password"},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	// Ensure the new email is still not taken
+	var emailCount int
+	if err := db.Get(&emailCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE email = $1 AND id != $2`, req.Email, currentUser.ID); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to check email uniqueness on confirm", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	if emailCount > 0 {
+		c.JSON(http.StatusConflict, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Email address is already in use"},
+		})
+		return
+	}
+
+	// Validate OTP
+	newEmailLower := strings.ToLower(req.Email)
+	nowUTC := time.Now().UTC()
+	var otpRecord v1_models.EmailVerification
+	err := db.Get(&otpRecord, `
+		SELECT id, email, otp, purpose, expires_at, used, created_at
+		FROM "sustoj"."EmailVerifications"
+		WHERE email = $1 AND otp = $2 AND purpose = 'email_change' AND used = false AND expires_at > $3
+		ORDER BY created_at DESC
+		LIMIT 1`,
+		newEmailLower, req.OTP, nowUTC,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			slog.WarnContext(c.Request.Context(), "invalid or expired email change OTP", "email", newEmailLower)
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error:   &v1_models.ApiError{Message: "Invalid or expired OTP"},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "failed to query email change OTP", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	// Apply email change and mark OTP used in a transaction
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin email change transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Exec(
+		`UPDATE "sustoj"."Users" SET email = $1, updated_at = $2 WHERE id = $3`,
+		newEmailLower, nowUTC, currentUser.ID,
+	)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to update user email", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	_, err = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to invalidate email change OTP", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit email change transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	var updatedUser v1_models.User
+	_ = db.Get(&updatedUser, `
+		SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at
+		FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    toUserProfileResponse(updatedUser),
+	})
+}
+
+// @Summary		Delete Current User
+// @Description	Deletes the currently authenticated user's account and terminates their active sessions.
+// @Tags			Users
+// @Produce		json
+// @Security		BearerAuth
+// @Success		200	{object}	v1_models.StatusResponse
+// @Failure		401	{object}	v1_models.StatusResponse
+// @Failure		500	{object}	v1_models.StatusResponse
+// @Router			/v1/users/me [delete]
+func V1DeleteMeController(c *gin.Context) {
+	val, exists := c.Get("current_user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Authentication required"},
+		})
+		return
+	}
+
+	currentUser, ok := val.(v1_models.User)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	// Revoke sessions first (to prevent session queries of a non-existent user)
+	err := services.RevokeAllUserSessions(currentUser.ID)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "failed to revoke active sessions on account deletion", "error", err, "userID", currentUser.ID)
+	}
+
+	// Delete user
+	_, err = db.Exec(`DELETE FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to delete user account from DB", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    "Account deleted successfully",
+	})
+}
