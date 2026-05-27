@@ -107,11 +107,9 @@ func main() {
 
 	v1.SetupV1Routes(r, GetConfig().JudgeServerSecret)
 
-	// Swagger UI
-	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
-
-	// Scalar UI (Dev Only)
+	// Swagger UI + Scalar API Reference (Dev Only)
 	if GetConfig().Environment == "development" {
+		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 		r.GET("/scalar", func(c *gin.Context) {
 			html := `<!doctype html>
 <html>

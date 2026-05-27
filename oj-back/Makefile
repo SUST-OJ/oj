@@ -19,7 +19,7 @@ test:
 
 docker-dev-up:
 	@echo "Booting Docker dev environment (DB, S3, OTel, Mailpit)..."
-	@docker compose -f docker-compose.dev.yml up -d db s3 mailpit
+	@docker compose -f docker-compose.dev.yml up -d
 
 docker-dev-down:
 	@echo "Cleaning up Docker dev environment and deleting volumes..."
