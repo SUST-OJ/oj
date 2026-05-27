@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"io"
@@ -239,13 +240,25 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	otpQuery := `
 		SELECT id, email, otp, purpose, expires_at, used, created_at
 		FROM "sustoj"."EmailVerifications"
-		WHERE email = $1 AND otp = $2 AND purpose = 'student_verification' AND used = false AND expires_at > $3
+		WHERE email = $1 AND purpose = 'student_verification' AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
-	err := db.Get(&otpRecord, otpQuery, studentEmailLower, req.OTP, nowUTC)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	err := db.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC)
+
+	// Secure constant-time comparison
+	var dbOTP string
+	if err == nil {
+		dbOTP = otpRecord.OTP
+	} else {
+		// Use dummy OTP if no active OTP was found
+		dbOTP = "xxxxxx"
+	}
+
+	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
+
+	if err != nil || !otpMatches {
+		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired student verification OTP submission attempt", "email", studentEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 				Success: false,

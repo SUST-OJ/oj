@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"io"
@@ -198,13 +199,25 @@ func V1ResetPasswordController(c *gin.Context) {
 	otpQuery := `
 		SELECT id, email, otp, expires_at, used, created_at
 		FROM "sustoj"."PasswordResets"
-		WHERE email = $1 AND otp = $2 AND used = false AND expires_at > $3
+		WHERE email = $1 AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
-	err := db.Get(&otpRecord, otpQuery, req.Email, req.OTP, nowUTC)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	err := db.Get(&otpRecord, otpQuery, req.Email, nowUTC)
+
+	// Secure constant-time comparison
+	var dbOTP string
+	if err == nil {
+		dbOTP = otpRecord.OTP
+	} else {
+		// Use dummy OTP if no active OTP was found
+		dbOTP = "xxxxxx"
+	}
+
+	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
+
+	if err != nil || !otpMatches {
+		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired OTP submission attempt", "email", req.Email)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 				Success: false,
