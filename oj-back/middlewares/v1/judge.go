@@ -1,6 +1,7 @@
 package v1_middlewares
 
 import (
+	"crypto/subtle"
 	"net/http"
 	v1_models "sust-oj/back/models/v1"
 
@@ -12,7 +13,7 @@ import (
 func RequireJudgeServer(secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		headerSecret := c.GetHeader("X-Judge-Server-Secret")
-		if headerSecret == "" || headerSecret != secret {
+		if headerSecret == "" || subtle.ConstantTimeCompare([]byte(headerSecret), []byte(secret)) != 1 {
 			c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 				Success: false,
 				Error: &v1_models.ApiError{
