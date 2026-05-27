@@ -96,15 +96,11 @@ func V1RequestPasswordResetOTPController(c *gin.Context) {
 	}
 
 	if count == 0 {
-		// Secure approach: return StatusOK to prevent email enumeration attacks,
-		// but since we returned StatusNotFound previously, let's keep the return behavior
-		// but log a warning
+		// Avoid leaking whether an email is registered.
 		slog.WarnContext(c.Request.Context(), "password reset OTP requested for unregistered email", "email", req.Email)
-		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Email address not found",
-			},
+		c.JSON(http.StatusOK, v1_models.StatusResponse{
+			Success: true,
+			Data:    "OTP sent successfully",
 		})
 		return
 	}
