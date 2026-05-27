@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -20,21 +21,32 @@ var (
 	ErrSessionNotFound = errors.New("session not found")
 )
 
-// generateSecureToken creates a 32-byte cryptographically secure random hex string.
-func generateSecureToken() (string, error) {
-	bytes := make([]byte, 32)
-	if _, err := rand.Read(bytes); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(bytes), nil
+// hashToken returns the hex-encoded SHA-256 digest of a raw bearer token.
+// Only the hash is stored in the database; the raw token is returned to the
+// client exactly once and never persisted.
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
-// CreateSession generates a new session for a user and stores it in the database.
+// generateSecureToken creates a 32-byte cryptographically secure random hex string.
+func generateSecureToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// CreateSession generates a new session for a user and stores a SHA-256 hash
+// of the token in the database. The raw token is returned to the caller once
+// and is never stored, so a DB compromise cannot yield usable bearer tokens.
 func CreateSession(userID uuid.UUID, userAgent, ip string) (*v1_models.Session, error) {
 	token, err := generateSecureToken()
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate secure token: %w", err)
 	}
+	tokenHash := hashToken(token)
 
 	sessionID := uuid.New()
 	createdAt := time.Now().UTC()
@@ -53,7 +65,7 @@ func CreateSession(userID uuid.UUID, userAgent, ip string) (*v1_models.Session, 
 		INSERT INTO "sustoj"."Sessions" (id, user_id, token, user_agent, ip_address, expires_at, created_at, last_active_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 	`
-	_, err = db.Exec(query, sessionID, userID, token, uaPtr, ipPtr, expiresAt, createdAt, createdAt)
+	_, err = db.Exec(query, sessionID, userID, tokenHash, uaPtr, ipPtr, expiresAt, createdAt, createdAt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to insert session: %w", err)
 	}
@@ -61,7 +73,7 @@ func CreateSession(userID uuid.UUID, userAgent, ip string) (*v1_models.Session, 
 	return &v1_models.Session{
 		ID:           sessionID,
 		UserID:       userID,
-		Token:        token,
+		Token:        token, // raw token — returned to client, never stored
 		UserAgent:    uaPtr,
 		IPAddress:    ipPtr,
 		ExpiresAt:    expiresAt,
@@ -70,17 +82,19 @@ func CreateSession(userID uuid.UUID, userAgent, ip string) (*v1_models.Session, 
 	}, nil
 }
 
-// VerifySession checks if a token is valid. If it is expired, it deletes it (lazy deletion).
+// VerifySession checks if a token is valid. It hashes the raw bearer token
+// before querying the database so plaintext tokens are never stored.
 func VerifySession(token string) (*v1_models.Session, error) {
 	db := database.GetDB()
 	var session v1_models.Session
+	tokenHash := hashToken(token)
 
 	query := `
 		SELECT id, user_id, token, user_agent, ip_address, expires_at, created_at, last_active_at
 		FROM "sustoj"."Sessions"
 		WHERE token = $1
 	`
-	err := db.Get(&session, query, token)
+	err := db.Get(&session, query, tokenHash)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrSessionNotFound
@@ -95,17 +109,19 @@ func VerifySession(token string) (*v1_models.Session, error) {
 		return nil, ErrSessionExpired
 	}
 
-	// Update last active time (limit database writes to at most once per minute to avoid spamming updates)
+	// Update last active time (limit database writes to at most once per minute)
 	if time.Now().UTC().Sub(session.LastActiveAt) > 1*time.Minute {
 		updateQuery := `
 			UPDATE "sustoj"."Sessions"
 			SET last_active_at = $1
 			WHERE token = $2
 		`
-		_, _ = db.Exec(updateQuery, time.Now().UTC(), token)
+		_, _ = db.Exec(updateQuery, time.Now().UTC(), tokenHash)
 		session.LastActiveAt = time.Now().UTC()
 	}
 
+	// Return the session with the raw token so middleware can pass it downstream
+	session.Token = token
 	return &session, nil
 }
 
@@ -113,7 +129,7 @@ func VerifySession(token string) (*v1_models.Session, error) {
 func RevokeSession(token string) error {
 	db := database.GetDB()
 	query := `DELETE FROM "sustoj"."Sessions" WHERE token = $1`
-	_, err := db.Exec(query, token)
+	_, err := db.Exec(query, hashToken(token))
 	if err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}

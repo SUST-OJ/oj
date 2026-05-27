@@ -11,6 +11,7 @@ import (
 	"strings"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
+	"sust-oj/back/testhelpers"
 	"testing"
 
 	"sust-oj/back/database"
@@ -25,22 +26,7 @@ const testJudgeSecret = "supersecretjudgeserverkey"
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
-
-	dsn := os.Getenv("DB_DSN")
-	if dsn == "" {
-		dsn = "postgres://sustoj:secret@localhost:5432/sustoj?sslmode=disable"
-	}
-
-	err := database.InitDB(dsn)
-	if err != nil {
-		panic("failed to connect to test database: " + err.Error())
-	}
-
-	// Initialize S3 for test environment
-	err = services.InitS3("http://localhost:9000", "us-east-1", "rustfsadmin", "rustfsadmin", "sustoj-verifications")
-	if err != nil {
-		panic("failed to initialize S3 in test: " + err.Error())
-	}
+	testhelpers.Setup()
 
 	// Run tests
 	code := m.Run()

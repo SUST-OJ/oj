@@ -34,6 +34,15 @@ func main() {
 		log.Fatalf("failed to load config: %v", err)
 	}
 
+	// JUDGE_SERVER_SECRET must always be explicitly set; an empty or default
+	// value would leave judge endpoints open to anyone in production.
+	if GetConfig().JudgeServerSecret == "" {
+		if GetConfig().Environment != "development" {
+			log.Fatal("JUDGE_SERVER_SECRET must be set in non-development environments")
+		}
+		log.Println("WARNING: JUDGE_SERVER_SECRET is not set — judge endpoints are unprotected (development mode only)")
+	}
+
 	log.Println("Will listen to port ", GetConfig().Port)
 
 	// Initialize Database connection pool

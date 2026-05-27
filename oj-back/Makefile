@@ -15,7 +15,7 @@ run:
 
 test:
 	@echo "Running all unit and integration tests..."
-	@go test -v ./...
+	$(goose-dev-up) @go test -v ./...
 
 docker-dev-up:
 	@echo "Booting Docker dev environment (DB, S3, OTel, Mailpit)..."

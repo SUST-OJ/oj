@@ -12,6 +12,7 @@ import (
 	v1_middlewares "sust-oj/back/middlewares/v1"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
+	"sust-oj/back/testhelpers"
 	"testing"
 
 	"sust-oj/back/database"
@@ -24,22 +25,7 @@ import (
 // Setup test environment
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
-
-	dsn := os.Getenv("DB_DSN")
-	if dsn == "" {
-		dsn = "postgres://sustoj:secret@localhost:5432/sustoj?sslmode=disable"
-	}
-
-	err := database.InitDB(dsn)
-	if err != nil {
-		panic("failed to connect to test database: " + err.Error())
-	}
-
-	// Initialize S3 for test environment
-	err = services.InitS3("http://localhost:9000", "us-east-1", "rustfsadmin", "rustfsadmin", "sustoj-verifications")
-	if err != nil {
-		panic("failed to initialize S3 in test: " + err.Error())
-	}
+	testhelpers.Setup()
 
 	// Clean database tables for testing
 	db := database.GetDB()
@@ -150,12 +136,11 @@ func TestMeRoutes(t *testing.T) {
 		t.Errorf("expected verified true")
 	}
 
-	// 3. PUT /me (Update details)
+	// 3. PUT /me (Update full_name only — email changes are a separate OTP flow)
 	r.PUT("/me", v1_middlewares.RequireAuth(), V1UpdateMeController)
 
 	updatePayload := UpdateMeRequest{
 		FullName: "Updated Name",
-		Email:    "newemail@gmail.com", // Changing to non-student email should mark as unverified
 	}
 	body, _ := json.Marshal(updatePayload)
 	req3, _ := http.NewRequest("PUT", "/me", bytes.NewBuffer(body))
@@ -174,9 +159,6 @@ func TestMeRoutes(t *testing.T) {
 
 	if updatedProfile["full_name"] != "Updated Name" {
 		t.Errorf("expected full_name 'Updated Name', got %v", updatedProfile["full_name"])
-	}
-	if updatedProfile["verified"] != false {
-		t.Errorf("expected verified to become false for gmail domain")
 	}
 
 	// 4. DELETE /me (Delete account)
@@ -201,6 +183,13 @@ func TestMeRoutes(t *testing.T) {
 
 func TestAdminCRUD(t *testing.T) {
 	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ManualVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
 

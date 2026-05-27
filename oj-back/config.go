@@ -28,7 +28,7 @@ type Config struct {
 	SMTPUsername      string `env:"SMTP_USERNAME" envDefault:""`
 	SMTPPassword      string `env:"SMTP_PASSWORD" envDefault:""`
 	SMTPSender        string `env:"SMTP_SENDER" envDefault:"noreply@sustoj.org"`
-	JudgeServerSecret string `env:"JUDGE_SERVER_SECRET" envDefault:"judgesecret"`
+	JudgeServerSecret string `env:"JUDGE_SERVER_SECRET" envDefault:""`
 }
 
 func GetConfig() *Config {
