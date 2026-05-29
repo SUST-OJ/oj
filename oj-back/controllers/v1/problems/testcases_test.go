@@ -11,6 +11,7 @@ import (
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -239,5 +240,143 @@ func TestBulkUploadAndSortingFlow(t *testing.T) {
 	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
 	if count != 0 {
 		t.Errorf("expected testcase 2 to be deleted from database")
+	}
+}
+
+func TestBulkUploadTestcasesSizeLimit(t *testing.T) {
+	// Set MaxTestcaseFileSize to a small limit (say, 35 bytes) for testing
+	originalLimit := MaxTestcaseFileSize
+	MaxTestcaseFileSize = 35
+	defer func() { MaxTestcaseFileSize = originalLimit }()
+
+	// 1. Create a ZIP with files exceeding 35 bytes limit
+	zipFiles := map[string]string{
+		"1_too_large.in":  "1234567890123456789012345678901234567890", // 40 bytes
+		"1_too_large.out": "30\n",
+	}
+	body, contentType := createZipMultipartRequest(t, zipFiles)
+
+	// Create setter user in database to satisfy foreign key constraints
+	setterID := createTestUser(t, "sizelimitsetter", "limitsetter@sust.edu", v1_models.UserTypeAdmin)
+
+	r := gin.New()
+	authMid := func(c *gin.Context) {
+		c.Set("current_user", v1_models.User{
+			ID:   setterID,
+			Type: v1_models.UserTypeAdmin,
+		})
+		c.Next()
+	}
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+
+	// Create draft problem via controller
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Testcase Size Limit Problem",
+		Statement:   "Draft problem.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"limit"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer dummy-token")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for creating test problem, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	req, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer dummy-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	// Since the uncompressed file size (20 bytes) exceeds the MaxTestcaseFileSize limit (10 bytes),
+	// the bulk upload should be rejected with 400 Bad Request.
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for exceeding size limit, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp v1_models.StatusResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Success {
+		t.Errorf("expected Success = false")
+	}
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, "exceeds the maximum allowed size") {
+		t.Errorf("expected error message to complain about size limit, got: %v", resp.Error)
+	}
+}
+
+func TestBulkUploadTestcasesContentTypeLimit(t *testing.T) {
+	// 1. Create a ZIP with binary contents (e.g. executable/octet-stream)
+	zipFiles := map[string]string{
+		"1_binary.in":  "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09", // binary bytes
+		"1_binary.out": "30\n",
+	}
+	body, contentType := createZipMultipartRequest(t, zipFiles)
+
+	// Create setter user in database
+	setterID := createTestUser(t, "ctsetter", "ctsetter@sust.edu", v1_models.UserTypeAdmin)
+
+	r := gin.New()
+	authMid := func(c *gin.Context) {
+		c.Set("current_user", v1_models.User{
+			ID:   setterID,
+			Type: v1_models.UserTypeAdmin,
+		})
+		c.Next()
+	}
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+
+	// Create draft problem via controller
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Testcase Content Type Limit Problem",
+		Statement:   "Draft problem.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"content-type"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer dummy-token")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for creating test problem, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	req, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer dummy-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	// Since the input file contains binary octet-stream bytes, it should be rejected with 400 Bad Request.
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for binary file, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp v1_models.StatusResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Success {
+		t.Errorf("expected Success = false")
+	}
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, "must be plain text") {
+		t.Errorf("expected error message to complain about plain text requirement, got: %v", resp.Error)
 	}
 }

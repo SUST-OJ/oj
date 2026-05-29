@@ -20,7 +20,7 @@ func SetupV1AuthRoutes(rg *gin.RouterGroup) {
 	auth.POST("/password-reset/otp", auth2.V1RequestPasswordResetOTPController)
 	auth.POST("/password-reset/reset", auth2.V1ResetPasswordController)
 
-	// Authenticated sub-group branches off auth so it inherits the rate-limiter
+	// Authenticated subgroup branches off auth so it inherits the rate-limiter
 	authAuthenticated := auth.Group("")
 	authAuthenticated.Use(v1_middlewares.RequireAuth())
 	authAuthenticated.POST("/verify-student/otp", auth2.V1RequestStudentVerificationOTPController)

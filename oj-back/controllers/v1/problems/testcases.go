@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sust-oj/back/database"
@@ -19,6 +20,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
+
+// MaxTestcaseFileSize represents the maximum size allowed for a single uncompressed testcase file (in bytes).
+// It can be adjusted via the MAX_TESTCASE_FILE_SIZE environment variable.
+var MaxTestcaseFileSize int64 = 10 * 1024 * 1024 // Default 10MB
+
+func init() {
+	if val := os.Getenv("MAX_TESTCASE_FILE_SIZE"); val != "" {
+		var parsed int64
+		if _, err := fmt.Sscanf(val, "%d", &parsed); err == nil && parsed > 0 {
+			MaxTestcaseFileSize = parsed
+		}
+	}
+}
 
 // SortTestcasesRequest represents the payload to sort testcases.
 type SortTestcasesRequest struct {
@@ -140,6 +154,18 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		return
 	}
 
+	// Limit zip file size to prevent OOM / disk exhaustion
+	maxZipSize := MaxTestcaseFileSize * 10
+	if file.Size > maxZipSize {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: fmt.Sprintf("Validation failed: zip_file size (%d bytes) exceeds the maximum allowed bulk size of %d bytes", file.Size, maxZipSize),
+			},
+		})
+		return
+	}
+
 	src, err := file.Open()
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to open uploaded ZIP file", "error", err)
@@ -153,9 +179,27 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 	}
 	defer src.Close()
 
-	zipBytes, err := io.ReadAll(src)
+	// Create a temporary file on disk to stream the ZIP content
+	tempFile, err := os.CreateTemp("", "sustoj-bulk-testcases-*.zip")
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to read ZIP file bytes", "error", err)
+		slog.ErrorContext(c.Request.Context(), "failed to create temporary file", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		tempFile.Close()
+		os.Remove(tempFile.Name())
+	}()
+
+	// Copy from multipart stream to the temp file using a limited reader to prevent disk exhaustion
+	_, err = io.Copy(tempFile, io.LimitReader(src, maxZipSize))
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to copy ZIP upload to temporary file", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -165,7 +209,20 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		return
 	}
 
-	zipReader, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	// Seek back to the start of the temp file for zip.NewReader
+	if _, err := tempFile.Seek(0, io.SeekStart); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to seek temporary file to start", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	// zip.NewReader accepts an io.ReaderAt (which *os.File implements) and the size
+	zipReader, err := zip.NewReader(tempFile, file.Size)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
@@ -183,6 +240,17 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		// Ignore directories
 		if f.FileInfo().IsDir() {
 			continue
+		}
+
+		// Enforce size limit on each uncompressed testcase file
+		if int64(f.UncompressedSize64) > MaxTestcaseFileSize {
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: fmt.Sprintf("Validation failed: file '%s' uncompressed size (%d bytes) exceeds the maximum allowed size of %d bytes", f.Name, f.UncompressedSize64, MaxTestcaseFileSize),
+				},
+			})
+			return
 		}
 
 		baseName := f.Name
@@ -306,9 +374,39 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			return
 		}
 
+		// Read first 512 bytes to detect content type
+		inBuf := make([]byte, 512)
+		nIn, err := io.ReadFull(inReader, inBuf)
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			inReader.Close()
+			slog.ErrorContext(c.Request.Context(), "failed to read input file prefix for validation", "error", err, "file", g.Input.Name)
+			c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "An unexpected error occurred. Please try again.",
+				},
+			})
+			return
+		}
+
+		inContentType := http.DetectContentType(inBuf[:nIn])
+		if !strings.HasPrefix(inContentType, "text/") {
+			inReader.Close()
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: fmt.Sprintf("Validation failed: input file '%s' must be plain text, got %s", g.Input.Name, inContentType),
+				},
+			})
+			return
+		}
+
+		// Reconstruct the reader so the detected bytes are prepended back
+		fullInReader := io.MultiReader(bytes.NewReader(inBuf[:nIn]), inReader)
+
 		// Upload input file
 		inKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID.String(), testcaseID.String())
-		_, err = services.UploadFile(c.Request.Context(), inKey, inReader, "text/plain")
+		_, err = services.UploadFile(c.Request.Context(), inKey, fullInReader, "text/plain")
 		inReader.Close()
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "failed to upload input file to S3", "error", err, "key", inKey)
@@ -336,9 +434,39 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 				return
 			}
 
+			// Read first 512 bytes to detect content type
+			outBuf := make([]byte, 512)
+			nOut, err := io.ReadFull(outReader, outBuf)
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				outReader.Close()
+				slog.ErrorContext(c.Request.Context(), "failed to read output file prefix for validation", "error", err, "file", g.Output.Name)
+				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: "An unexpected error occurred. Please try again.",
+					},
+				})
+				return
+			}
+
+			outContentType := http.DetectContentType(outBuf[:nOut])
+			if !strings.HasPrefix(outContentType, "text/") {
+				outReader.Close()
+				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: fmt.Sprintf("Validation failed: output file '%s' must be plain text, got %s", g.Output.Name, outContentType),
+					},
+				})
+				return
+			}
+
+			// Reconstruct the reader so the detected bytes are prepended back
+			fullOutReader := io.MultiReader(bytes.NewReader(outBuf[:nOut]), outReader)
+
 			// Upload output file
 			outKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID.String(), testcaseID.String())
-			_, err = services.UploadFile(c.Request.Context(), outKey, outReader, "text/plain")
+			_, err = services.UploadFile(c.Request.Context(), outKey, fullOutReader, "text/plain")
 			outReader.Close()
 			if err != nil {
 				slog.ErrorContext(c.Request.Context(), "failed to upload output file to S3", "error", err, "key", outKey)

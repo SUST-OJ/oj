@@ -3,9 +3,9 @@ package problems
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
 	"time"
@@ -365,10 +365,30 @@ func V1ListProblemsController(c *gin.Context) {
 
 	// Pagination parameters
 	var page, limit int
-	fmt.Sscanf(c.DefaultQuery("page", "1"), "%d", &page)
-	fmt.Sscanf(c.DefaultQuery("limit", "10"), "%d", &limit)
+
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil {
+		c.JSON(400, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid page query parameter",
+			},
+		})
+		return
+	}
 	if page < 1 {
 		page = 1
+	}
+
+	limit, err = strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil {
+		c.JSON(400, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid limit query parameter",
+			},
+		})
+		return
 	}
 	if limit < 1 || limit > 100 {
 		limit = 10
