@@ -379,7 +379,7 @@ func V1UpdateUserController(c *gin.Context) {
 	verified := false
 	emailLower := strings.ToLower(req.Email)
 	if strings.HasSuffix(emailLower, "@student.sust.edu") {
-		studentEmail = &req.Email
+		studentEmail = &emailLower
 		verified = true
 	} else if req.Verified != nil {
 		verified = *req.Verified
