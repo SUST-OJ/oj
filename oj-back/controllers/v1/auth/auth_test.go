@@ -328,9 +328,8 @@ func TestPasswordResetFlow(t *testing.T) {
 	}
 
 	// Verify all user sessions were revoked
-	var sessionCount int
-	_ = db.Get(&sessionCount, `SELECT COUNT(1) FROM "sustoj"."Sessions" WHERE token = $1`, token)
-	if sessionCount != 0 {
+	_, err = services.VerifySession(token)
+	if err == nil {
 		t.Errorf("expected user sessions to be revoked on password reset")
 	}
 }
