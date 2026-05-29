@@ -66,59 +66,57 @@ func (i *FallbackIPRateLimiter) cleanupClients() {
 	}
 }
 
-// Redis Lua script for Sliding Window Log Rate Limiter.
+// Redis Lua script for Token Bucket Rate Limiter.
 // KEYS[1]: rate limit key
-// ARGV[1]: current timestamp (nanoseconds)
-// ARGV[2]: window size (nanoseconds)
-// ARGV[3]: request limit count
-const slidingWindowLua = `
+// ARGV[1]: current timestamp (milliseconds)
+// ARGV[2]: rate limit (tokens per second)
+// ARGV[3]: burst capacity (max tokens)
+const tokenBucketLua = `
 local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
+local now = tonumber(ARGV[1])      -- current time in milliseconds
+local rate = tonumber(ARGV[2])     -- rate in tokens per second
+local capacity = tonumber(ARGV[3]) -- burst capacity
 
-local clearBefore = now - window
+local data = redis.call('hmget', key, 'tokens', 'last_updated')
+local tokens = tonumber(data[1])
+local last_updated = tonumber(data[2])
 
--- Remove old requests
-redis.call('zremrangebyscore', key, 0, clearBefore)
+if not tokens or not last_updated then
+    tokens = capacity
+    last_updated = now
+else
+    local elapsed = now - last_updated
+    if elapsed > 0 then
+        local generated = elapsed * (rate / 1000.0)
+        tokens = math.min(capacity, tokens + generated)
+    end
+end
 
--- Count current requests in window
-local count = redis.call('zcard', key)
-
-if count < limit then
-    -- Add current request (using timestamp as score and member)
-    redis.call('zadd', key, now, now)
+if tokens >= 1 then
+    tokens = tokens - 1
+    redis.call('hset', key, 'tokens', tokens, 'last_updated', now)
     
-    -- Expire key after window (converted to seconds) to clean up naturally
-    local expireSeconds = math.ceil(window / 1000000000)
-    if expireSeconds < 1 then expireSeconds = 1 end
-    redis.call('expire', key, expireSeconds)
+    -- Keep key alive long enough to fully regenerate all tokens
+    local ttl = math.ceil(capacity / rate)
+    if ttl < 60 then ttl = 60 end
+    redis.call('expire', key, ttl)
     return 1
 else
     return 0
 end
 `
 
-var slidingWindowSHA string
+var tokenBucketSHA string
 
 func init() {
 	// Pre-compute Lua script SHA for EVALSHA performance optimization
-	hash := sha256.Sum256([]byte(slidingWindowLua))
-	slidingWindowSHA = hex.EncodeToString(hash[:])
+	hash := sha256.Sum256([]byte(tokenBucketLua))
+	tokenBucketSHA = hex.EncodeToString(hash[:])
 }
 
 // RateLimit creates a Gin middleware that limits requests per IP.
-// r: limit rate (tokens per second), b: burst capacity (max requests in window).
+// r: limit rate (tokens per second), b: burst capacity.
 func RateLimit(r rate.Limit, b int) gin.HandlerFunc {
-	// Convert tokens per second rate to a window size in seconds.
-	windowSeconds := int64(1)
-	if r > 0 {
-		windowSeconds = int64(1 / float64(r))
-	}
-	if windowSeconds < 1 {
-		windowSeconds = 1
-	}
-
 	fallbackLimiter := NewFallbackIPRateLimiter(r, b)
 
 	return func(c *gin.Context) {
@@ -127,14 +125,14 @@ func RateLimit(r rate.Limit, b int) gin.HandlerFunc {
 
 		rdb := services.RedisClient
 		if rdb != nil {
-			nowNano := time.Now().UnixNano()
-			windowNano := windowSeconds * 1000000000
+			nowMilli := time.Now().UnixMilli()
+			rateLimitVal := float64(r)
 
 			// Try to execute EVALSHA first for maximum performance
-			res, err := rdb.EvalSha(c.Request.Context(), slidingWindowSHA, []string{key}, nowNano, windowNano, b).Result()
+			res, err := rdb.EvalSha(c.Request.Context(), tokenBucketSHA, []string{key}, nowMilli, rateLimitVal, b).Result()
 			if err != nil && isNoScriptError(err) {
 				// Fallback to full EVAL if script is not loaded in Redis cache yet
-				res, err = rdb.Eval(c.Request.Context(), slidingWindowLua, []string{key}, nowNano, windowNano, b).Result()
+				res, err = rdb.Eval(c.Request.Context(), tokenBucketLua, []string{key}, nowMilli, rateLimitVal, b).Result()
 			}
 
 			if err == nil {
