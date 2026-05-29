@@ -84,8 +84,23 @@ func V1SubmitManualVerificationController(c *gin.Context) {
 		return
 	}
 
-	// Validate file type
-	contentType := file.Header.Get("Content-Type")
+	// Validate file type (do not trust client-supplied Content-Type)
+	srcForDetect, err := file.Open()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to open uploaded file for type detection", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	buf := make([]byte, 512)
+	n, _ := srcForDetect.Read(buf)
+	_ = srcForDetect.Close()
+
+	contentType := http.DetectContentType(buf[:n])
 	if !strings.HasPrefix(contentType, "image/") {
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
