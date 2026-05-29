@@ -30,6 +30,7 @@ type Config struct {
 	SMTPSender        string `env:"SMTP_SENDER" envDefault:"noreply@sustoj.org"`
 	JudgeServerSecret   string `env:"JUDGE_SERVER_SECRET"`
 	MaxTestcaseFileSize int64  `env:"MAX_TESTCASE_FILE_SIZE" envDefault:"10485760"`
+	RedisAddr           string `env:"REDIS_ADDR" envDefault:"localhost:6379"`
 }
 
 func GetConfig() *Config {

@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sust-oj/back/database"
 	problems_ctrl "sust-oj/back/controllers/v1/problems"
+	"sust-oj/back/database"
 	v1 "sust-oj/back/routers/v1"
 	"sust-oj/back/services"
 	"syscall"
@@ -56,14 +56,26 @@ func main() {
 	// Initialize S3 Storage service
 	log.Println("Initializing S3 storage...")
 	cfg := GetConfig()
-	
+
 	// Propagate max testcase file size config to controllers
 	problems_ctrl.MaxTestcaseFileSize = cfg.MaxTestcaseFileSize
-	
+
 	if err := services.InitS3(cfg.S3Endpoint, cfg.S3Region, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3BucketName); err != nil {
 		log.Fatalf("failed to initialize S3 storage: %v", err)
 	}
 	log.Println("S3 storage initialized successfully.")
+
+	// Initialize Redis connection
+	log.Println("Initializing Redis connection...")
+	if cfg.RedisAddr != "" {
+		if err := services.InitRedis(cfg.RedisAddr); err != nil {
+			log.Printf("WARNING: Failed to connect to Redis at %s: %v. Rate limiter will use in-memory fallback.", cfg.RedisAddr, err)
+		} else {
+			log.Println("Redis connected successfully.")
+		}
+	} else {
+		log.Println("Redis address is empty. Rate limiter will use in-memory fallback.")
+	}
 
 	// Initialize Email service
 	log.Println("Initializing Email service...")

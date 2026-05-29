@@ -18,16 +18,20 @@ services:
       - OTEL_COLLECTOR_INSECURE=true
       - DB_DSN=postgres://sustoj:secret@db:5432/sustoj?sslmode=disable
       - S3_ENDPOINT=http://s3:9000
+      - S3_ACCESS_KEY=rustfsadmin
+      - S3_SECRET_KEY=rustfsadmin
       - SMTP_HOST=mailpit
       - SMTP_PORT=1025
       - SMTP_USERNAME=
       - SMTP_PASSWORD=
       - SMTP_SENDER=noreply@sustoj.org
+      - REDIS_ADDR=redis:6379
     depends_on:
       - db
       - otel-collector
       - s3
       - mailpit
+      - redis
 
   db:
     container_name: sustoj-db
@@ -85,6 +89,13 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  redis:
+    container_name: sustoj-redis
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
 
 configs:
   otel-collector-config:
