@@ -5,3 +5,6 @@ tmp
 # IDE files
 .idea
 .vscode
+
+# Docs
+docs
