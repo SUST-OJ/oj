@@ -264,3 +264,111 @@ func TestJudgeFlow(t *testing.T) {
 		t.Errorf("invalid time/memory spent recorded: time=%v, memory=%v", finalSub.TimeSpent, finalSub.AverageMemoryUsage)
 	}
 }
+
+func TestSubmitTestcaseResultMismatchVulnerability(t *testing.T) {
+	db := database.GetDB()
+
+	// Clean tables prior to run
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create Problem A and Problem B
+	problemAID := uuid.New()
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Problems" (id, title, statement, memory_limit, time_limit, tags, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, '{}', 'published', now(), now())
+	`, problemAID, "Problem A", "Statement A", 256.0, 1.0)
+	if err != nil {
+		t.Fatalf("failed to insert problem A: %v", err)
+	}
+
+	problemBID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Problems" (id, title, statement, memory_limit, time_limit, tags, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, '{}', 'published', now(), now())
+	`, problemBID, "Problem B", "Statement B", 256.0, 1.0)
+	if err != nil {
+		t.Fatalf("failed to insert problem B: %v", err)
+	}
+
+	// Create a testcase for Problem B
+	testcaseBID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, true, now(), now())
+	`, testcaseBID, problemBID, "Sample Case B", 1)
+	if err != nil {
+		t.Fatalf("failed to insert testcase for Problem B: %v", err)
+	}
+
+	// Create student user
+	userID := createTestUser(t, "vulnerabilityuser", "vulnuser@gmail.com")
+
+	// Create submission for Problem A
+	submissionAID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Submissions" (id, problem_id, source_code, language, verdict, status, time_spent, average_memory_usage, created_at, author_id)
+		VALUES ($1, $2, $3, 'cpp', 'PENDING', 'Queued', NULL, NULL, now(), $4)
+	`, submissionAID, problemAID, "#include <iostream>\n", userID)
+	if err != nil {
+		t.Fatalf("failed to insert submission for Problem A: %v", err)
+	}
+
+	// Initialize local router group
+	r := gin.New()
+	judgeGroup := r.Group("/v1/judge")
+	judgeGroup.Use(v1_middlewares.RequireJudgeServer(testJudgeSecret))
+	{
+		judgeGroup.POST("/submissions/:id/testcases", V1JudgeSubmitTestcaseResultController)
+	}
+
+	// Attempt to submit testcase result for Submission A with Testcase B's ID
+	tcResultPayload, _ := json.Marshal(SubmitTestcaseResultRequest{
+		TestcaseID:    testcaseBID,
+		Verdict:       v1_models.VerdictAC,
+		CheckerOutput: "Ok",
+		TimeSpent:     10,
+		MemoryUsage:   128,
+		Serial:        1,
+	})
+
+	req, _ := http.NewRequest("POST", fmt.Sprintf("/v1/judge/submissions/%s/testcases", submissionAID), bytes.NewBuffer(tcResultPayload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Judge-Server-Secret", testJudgeSecret)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	// Verify that the response returns 400 Bad Request
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request when submitting mismatching testcase ID, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// Verify the exact error response message
+	var resp v1_models.StatusResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
+	if resp.Success {
+		t.Errorf("expected Success to be false")
+	}
+	if resp.Error == nil || resp.Error.Message != "Invalid testcase ID: Testcase does not belong to the submission's problem" {
+		t.Errorf("unexpected error message: %v", resp.Error)
+	}
+
+	// Verify no records are created in "sustoj"."SubmissionTestcase"
+	var count int
+	err = db.Get(&count, `SELECT COUNT(*) FROM "sustoj"."SubmissionTestcase"`)
+	if err != nil {
+		t.Fatalf("failed to query SubmissionTestcase count: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected 0 submission testcase records, got %d", count)
+	}
+}
+

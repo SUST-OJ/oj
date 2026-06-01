@@ -267,14 +267,37 @@ func V1JudgeSubmitTestcaseResultController(c *gin.Context) {
 
 	db := database.GetDB()
 
-	// Verify submission exists
-	var exists bool
-	err = db.Get(&exists, `SELECT EXISTS(SELECT 1 FROM "sustoj"."Submissions" WHERE id = $1)`, submissionID)
-	if err != nil || !exists {
-		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+	// Verify submission exists and fetch its problem_id
+	var problemID uuid.UUID
+	err = db.Get(&problemID, `SELECT problem_id FROM "sustoj"."Submissions" WHERE id = $1`, submissionID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Submission not found",
+				},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "failed to query submission problem_id", "error", err, "submissionID", submissionID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
-				Message: "Submission not found",
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	// Verify that the testcase exists and belongs to the correct problem
+	var tcExists bool
+	err = db.Get(&tcExists, `SELECT EXISTS(SELECT 1 FROM "sustoj"."Testcases" WHERE id = $1 AND problem_id = $2)`, req.TestcaseID, problemID)
+	if err != nil || !tcExists {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid testcase ID: Testcase does not belong to the submission's problem",
 			},
 		})
 		return
