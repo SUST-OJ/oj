@@ -579,3 +579,83 @@ func TestConfirmEmailChangeKeepsOtherSessions(t *testing.T) {
 	}
 }
 
+func TestDeleteUserWithSubmissions(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ManualVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users" WHERE id != 'de1e7ed0-0000-0000-0000-000000000000'`)
+
+	// Ensure the ghost user exists in the test DB for the duration of this test
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+		VALUES ('de1e7ed0-0000-0000-0000-000000000000', 'student', 'Deleted User', 'deleted_user', '', NULL, 'deleted@sustoj.org', true, now(), now())
+		ON CONFLICT (id) DO NOTHING
+	`)
+	if err != nil {
+		t.Fatalf("failed to insert ghost user in test DB: %v", err)
+	}
+
+	// 1. Create a problem
+	problemID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Problems" (id, title, statement, memory_limit, time_limit, tags, status, created_at, updated_at)
+		VALUES ($1, $2, $3, 256.0, 1.0, '{}', 'published', now(), now())
+	`, problemID, "A+B", "Add two integers")
+	if err != nil {
+		t.Fatalf("failed to insert problem: %v", err)
+	}
+
+	// 2. Create student user
+	userID := createTestUser(t, "deletemeuser", "deleteme@gmail.com", "password123", v1_models.UserTypeStudent, true)
+	session, _ := services.CreateSession(userID, "Agent", "127.0.0.1")
+
+	// 3. Create a submission under that user
+	submissionID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Submissions" (id, problem_id, source_code, language, verdict, status, time_spent, average_memory_usage, created_at, author_id)
+		VALUES ($1, $2, $3, 'cpp', 'PENDING', 'Queued', NULL, NULL, now(), $4)
+	`, submissionID, problemID, "#include <iostream>\n", userID)
+	if err != nil {
+		t.Fatalf("failed to insert submission: %v", err)
+	}
+
+	// 4. Set up Router
+	r := gin.New()
+	r.DELETE("/me", v1_middlewares.RequireAuth(), V1DeleteMeController)
+
+	// 5. Delete user
+	req, _ := http.NewRequest("DELETE", "/me", nil)
+	req.Header.Set("Authorization", "Bearer "+session.Token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// 6. Verify user is deleted
+	var count int
+	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if count != 0 {
+		t.Errorf("user was not deleted from database")
+	}
+
+	// 7. Verify submission is reassigned to the ghost user
+	var authorID uuid.UUID
+	err = db.Get(&authorID, `SELECT author_id FROM "sustoj"."Submissions" WHERE id = $1`, submissionID)
+	if err != nil {
+		t.Fatalf("failed to query submission: %v", err)
+	}
+	expectedGhostID, _ := uuid.Parse("de1e7ed0-0000-0000-0000-000000000000")
+	if authorID != expectedGhostID {
+		t.Errorf("expected submission author_id to be %v, got %v", expectedGhostID, authorID)
+	}
+}
+
+

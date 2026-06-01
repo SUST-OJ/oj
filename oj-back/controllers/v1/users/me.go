@@ -586,10 +586,55 @@ func V1DeleteMeController(c *gin.Context) {
 		slog.WarnContext(c.Request.Context(), "failed to revoke active sessions on account deletion", "error", err, "userID", currentUser.ID)
 	}
 
-	// Delete user
-	_, err = db.Exec(`DELETE FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
+	const ghostUserIDStr = "de1e7ed0-0000-0000-0000-000000000000"
+	if currentUser.ID.String() == ghostUserIDStr {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Cannot delete the system ghost user"},
+		})
+		return
+	}
+
+	// Delete user transactionally to reassign submissions to the ghost user
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin delete user transaction", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	// 1. Reassign submissions to the ghost user
+	const ghostUserID = "de1e7ed0-0000-0000-0000-000000000000"
+	_, err = tx.Exec(`UPDATE "sustoj"."Submissions" SET author_id = $1 WHERE author_id = $2`, ghostUserID, currentUser.ID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to reassign user submissions to ghost user", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	// 2. Delete user
+	_, err = tx.Exec(`DELETE FROM "sustoj"."Users" WHERE id = $1`, currentUser.ID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to delete user account from DB", "error", err, "userID", currentUser.ID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit delete user transaction", "error", err, "userID", currentUser.ID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},

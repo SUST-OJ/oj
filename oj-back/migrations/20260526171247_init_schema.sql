@@ -96,18 +96,18 @@ CREATE TABLE "sustoj"."Problems" (
 );
 
 
-ALTER TABLE "sustoj"."Problems" ADD CONSTRAINT "fk_problems_checker" FOREIGN KEY("checker_id") REFERENCES "sustoj"."Checker"("id");
+ALTER TABLE "sustoj"."Problems" ADD CONSTRAINT "fk_problems_checker" FOREIGN KEY("checker_id") REFERENCES "sustoj"."Checker"("id") ON DELETE SET NULL;
 
-ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id");
-ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
+ALTER TABLE "sustoj"."ProblemSetters" ADD CONSTRAINT "fk_problemsetters_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id") ON DELETE CASCADE;
 
 ALTER TABLE "sustoj"."Submissions" ADD CONSTRAINT "fk_submissions_author" FOREIGN KEY("author_id") REFERENCES "sustoj"."Users"("id");
-ALTER TABLE "sustoj"."Submissions" ADD CONSTRAINT "fk_submissions_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+ALTER TABLE "sustoj"."Submissions" ADD CONSTRAINT "fk_submissions_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id") ON DELETE CASCADE;
 
-ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_submission" FOREIGN KEY("submission_id") REFERENCES "sustoj"."Submissions"("id");
-ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_testcase" FOREIGN KEY("testcase_id") REFERENCES "sustoj"."Testcases"("id");
+ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_submission" FOREIGN KEY("submission_id") REFERENCES "sustoj"."Submissions"("id") ON DELETE CASCADE;
+ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_testcase" FOREIGN KEY("testcase_id") REFERENCES "sustoj"."Testcases"("id") ON DELETE CASCADE;
 
-ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "fk_testcases_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "fk_testcases_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id") ON DELETE CASCADE;
 ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "uq_testcases_problem_id_serial" UNIQUE ("problem_id", "serial") DEFERRABLE INITIALLY DEFERRED;
 
 CREATE INDEX "idx_problems_tags" ON "sustoj"."Problems" USING GIN ("tags");
@@ -163,6 +163,10 @@ CREATE TABLE "sustoj"."ManualVerifications" (
 );
 
 ALTER TABLE "sustoj"."ManualVerifications" ADD CONSTRAINT "fk_manual_verifications_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
+
+-- Insert Ghost User to inherit orphaned submissions
+INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+VALUES ('de1e7ed0-0000-0000-0000-000000000000', 'student', 'Deleted User', 'deleted_user', '', NULL, 'deleted@sustoj.org', true, now(), now());
 
 -- +goose Down
 SELECT 'down SQL query';
