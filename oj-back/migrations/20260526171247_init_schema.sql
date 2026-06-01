@@ -11,10 +11,10 @@ CREATE TABLE "sustoj"."Users" (
                                   "id" uuid NOT NULL,
                                   "type" "sustoj"."user_type" NOT NULL,
                                   "full_name" varchar NOT NULL,
-                                  "username" varchar NOT NULL,
+                                  "username" varchar NOT NULL UNIQUE,
                                   "password" text NOT NULL,
-                                  "student_email" varchar,
-                                  "email" varchar NOT NULL,
+                                  "student_email" varchar UNIQUE,
+                                  "email" varchar NOT NULL UNIQUE,
                                   "verified" boolean NOT NULL DEFAULT false,
                                   "created_at" timestamp NOT NULL DEFAULT now(),
                                   "updated_at" timestamp NOT NULL DEFAULT now(),
@@ -61,7 +61,8 @@ CREATE TABLE "sustoj"."ProblemSetters" (
                                            "problem_id" uuid NOT NULL,
                                            "user_id" uuid NOT NULL,
                                            "lead" boolean NOT NULL DEFAULT false,
-                                           PRIMARY KEY ("id")
+                                           PRIMARY KEY ("id"),
+                                           CONSTRAINT "uq_problemsetters_problem_id_user_id" UNIQUE ("problem_id", "user_id")
 );
 
 CREATE TABLE "sustoj"."SubmissionTestcase" (
