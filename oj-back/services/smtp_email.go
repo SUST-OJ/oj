@@ -1,18 +1,23 @@
 package services
 
 import (
+	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/smtp"
 )
 
 // SMTPEmailService is an EmailService implementation that sends emails using SMTP.
 type SMTPEmailService struct {
-	host     string
-	port     int
-	username string
-	password string
-	sender   string
+	host        string
+	port        int
+	username    string
+	password    string
+	sender      string
+	// DialContext allows injecting a custom dialer for unit testing.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // NewSMTPEmailService creates a new SMTPEmailService.
@@ -30,10 +35,94 @@ func NewSMTPEmailService(host string, port int, username, password, sender strin
 func (s *SMTPEmailService) sendEmail(to, subject, htmlBody string) error {
 	addr := fmt.Sprintf("%s:%d", s.host, s.port)
 
-	// Set up Plain authentication if credentials are provided
-	var auth smtp.Auth
+	var conn net.Conn
+	var err error
+
+	tlsConfig := &tls.Config{
+		ServerName: s.host,
+	}
+	// Bypass verification on localhost for local development / testing
+	if s.host == "127.0.0.1" || s.host == "localhost" {
+		tlsConfig.InsecureSkipVerify = true
+	}
+
+	// Establish connection (Implicit TLS vs Explicit STARTTLS)
+	// Port 465 is the standard SMTPS port requiring implicit TLS immediately.
+	if s.port == 465 {
+		if s.DialContext != nil {
+			rawConn, err := s.DialContext(context.Background(), "tcp", addr)
+			if err == nil {
+				conn = tls.Client(rawConn, tlsConfig)
+			}
+		} else {
+			conn, err = tls.Dial("tcp", addr, tlsConfig)
+		}
+		if err != nil {
+			slog.Error("failed to dial SMTP over SSL (port 465)", "to", to, "subject", subject, "error", err)
+			return fmt.Errorf("failed to dial SMTP over SSL (port 465): %w", err)
+		}
+	} else {
+		if s.DialContext != nil {
+			conn, err = s.DialContext(context.Background(), "tcp", addr)
+		} else {
+			conn, err = net.Dial("tcp", addr)
+		}
+		if err != nil {
+			slog.Error("failed to dial SMTP (plain)", "to", to, "subject", subject, "error", err)
+			return fmt.Errorf("failed to dial SMTP (plain): %w", err)
+		}
+	}
+	defer conn.Close()
+
+	client, err := smtp.NewClient(conn, s.host)
+	if err != nil {
+		slog.Error("failed to create SMTP client", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("failed to create SMTP client: %w", err)
+	}
+	defer client.Close()
+
+	// Upgrade connection via STARTTLS if supported and not already on SSL/TLS
+	if s.port != 465 {
+		if hasStartTLS, _ := client.Extension("STARTTLS"); hasStartTLS {
+			if err = client.StartTLS(tlsConfig); err != nil {
+				slog.Error("failed to start TLS upgrade via STARTTLS", "to", to, "subject", subject, "error", err)
+				return fmt.Errorf("failed to start TLS: %w", err)
+			}
+		} else {
+			// PlainAuth refuses to send credentials over an unencrypted connection to non-localhost servers.
+			// Return a clear, non-silent failure error if remote SMTP does not support STARTTLS.
+			if s.username != "" && s.host != "localhost" && s.host != "127.0.0.1" {
+				err = fmt.Errorf("smtp server %s does not advertise STARTTLS; PlainAuth refuses to send credentials over unencrypted connection to remote hosts", s.host)
+				slog.Error("PlainAuth credential safety refusal", "to", to, "subject", subject, "error", err)
+				return err
+			}
+		}
+	}
+
+	// Authenticate if credentials are provided
 	if s.username != "" && s.password != "" {
-		auth = smtp.PlainAuth("", s.username, s.password, s.host)
+		auth := smtp.PlainAuth("", s.username, s.password, s.host)
+		if err = client.Auth(auth); err != nil {
+			slog.Error("SMTP authentication failed", "to", to, "subject", subject, "error", err)
+			return fmt.Errorf("SMTP authentication failed: %w", err)
+		}
+	}
+
+	// Set the sender and recipient
+	if err = client.Mail(s.sender); err != nil {
+		slog.Error("SMTP MAIL command failed", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("SMTP MAIL command failed: %w", err)
+	}
+	if err = client.Rcpt(to); err != nil {
+		slog.Error("SMTP RCPT command failed", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("SMTP RCPT command failed: %w", err)
+	}
+
+	// Write data stream
+	w, err := client.Data()
+	if err != nil {
+		slog.Error("SMTP DATA command failed", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("SMTP DATA command failed: %w", err)
 	}
 
 	// Prepare RFC-822 formatted headers with CRLF (\r\n) line endings
@@ -50,11 +139,20 @@ func (s *SMTPEmailService) sendEmail(to, subject, htmlBody string) error {
 	}
 	message += "\r\n" + htmlBody
 
-	err := smtp.SendMail(addr, auth, s.sender, []string{to}, []byte(message))
+	_, err = w.Write([]byte(message))
 	if err != nil {
-		slog.Error("failed to send SMTP email", "to", to, "subject", subject, "error", err)
-		return fmt.Errorf("failed to send email: %w", err)
+		w.Close()
+		slog.Error("failed to write SMTP message data", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("failed to write SMTP message data: %w", err)
 	}
+
+	err = w.Close()
+	if err != nil {
+		slog.Error("failed to close SMTP DATA writer", "to", to, "subject", subject, "error", err)
+		return fmt.Errorf("failed to close SMTP DATA writer: %w", err)
+	}
+
+	_ = client.Quit() // Close SMTP session cleanly
 
 	slog.Info("📧 SMTP Email sent successfully", "to", to, "subject", subject)
 	return nil
