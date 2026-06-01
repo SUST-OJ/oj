@@ -1,7 +1,7 @@
 package v1_middlewares
 
 import (
-	"crypto/sha256"
+	"crypto/sha1"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
@@ -110,7 +110,7 @@ var tokenBucketSHA string
 
 func init() {
 	// Pre-compute Lua script SHA for EVALSHA performance optimization
-	hash := sha256.Sum256([]byte(tokenBucketLua))
+	hash := sha1.Sum([]byte(tokenBucketLua))
 	tokenBucketSHA = hex.EncodeToString(hash[:])
 }
 
