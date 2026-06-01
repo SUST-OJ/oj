@@ -131,15 +131,34 @@ func TestBulkUploadAndSortingFlow(t *testing.T) {
 	if tc1Map["has_output"] != true {
 		t.Errorf("expected testcase 1 to have has_output = true")
 	}
+	if tc1Map["is_sample"] != true {
+		t.Errorf("expected testcase 1 to have is_sample = true")
+	}
 	if tc2Map["has_output"] != false {
 		t.Errorf("expected testcase 2 to have has_output = false")
+	}
+	if tc2Map["is_sample"] != false {
+		t.Errorf("expected testcase 2 to have is_sample = false")
 	}
 
 	// Verify DB entry for testcase 2
 	var tc2DB v1_models.Testcase
-	err := db.Get(&tc2DB, `SELECT id, serial, has_output, label FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
+	err := db.Get(&tc2DB, `SELECT id, serial, has_output, label, is_sample FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
 	if err != nil {
 		t.Fatalf("failed to query testcase 2: %v", err)
+	}
+
+	if tc2DB.IsSample {
+		t.Errorf("expected testcase 2 is_sample to be false in database")
+	}
+
+	var tc1DB v1_models.Testcase
+	err = db.Get(&tc1DB, `SELECT id, is_sample FROM "sustoj"."Testcases" WHERE id = $1`, tc1ID)
+	if err != nil {
+		t.Fatalf("failed to query testcase 1: %v", err)
+	}
+	if !tc1DB.IsSample {
+		t.Errorf("expected testcase 1 is_sample to be true in database")
 	}
 
 	if tc2DB.HasOutput {
@@ -221,7 +240,6 @@ func TestBulkUploadAndSortingFlow(t *testing.T) {
 	}
 
 	// Verify renamed in DB
-	var tc1DB v1_models.Testcase
 	_ = db.Get(&tc1DB, `SELECT label FROM "sustoj"."Testcases" WHERE id = $1`, tc1ID)
 	if tc1DB.Label == nil || *tc1DB.Label != "Custom Renamed Case" {
 		t.Errorf("expected label to be 'Custom Renamed Case', got %v", tc1DB.Label)
@@ -725,5 +743,102 @@ func TestBulkUploadRollbackCleanup(t *testing.T) {
 		for _, obj := range objects {
 			t.Logf("Remaining S3 key: %s", obj.Key)
 		}
+	}
+}
+
+func TestGetTestcaseFileSecurityForPublishedProblems(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create users: collaborator and student
+	setterID := createTestUser(t, "secsetter", "secsetter@sust.edu", v1_models.UserTypeProblemSetter)
+	setterSession, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	studentID := createTestUser(t, "secstudent", "secstudent@student.sust.edu", v1_models.UserTypeStudent)
+	studentSession, _ := services.CreateSession(studentID, "Agent", "127.0.0.1")
+
+	// Set up router group
+	r := gin.New()
+	authMid := testRequireAuthMiddleware()
+	r.GET("/problems/:id/testcases/:testcase_id/file/:type", authMid, V1GetTestcaseFileController)
+
+	// Create a published problem
+	problemID := uuid.New()
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Problems" (id, title, statement, memory_limit, time_limit, tags, status, created_at, updated_at)
+		VALUES ($1, 'Security Problem', 'Statement', 256.0, 1.0, '{}', 'published', now(), now())
+	`, problemID)
+	if err != nil {
+		t.Fatalf("failed to insert problem: %v", err)
+	}
+
+	// Register problem collaborator
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."ProblemSetters" (id, problem_id, user_id, lead)
+		VALUES ($1, $2, $3, true)
+	`, uuid.New(), problemID, setterID)
+	if err != nil {
+		t.Fatalf("failed to insert collaborator: %v", err)
+	}
+
+	// Create two testcases: one sample and one system (hidden)
+	sampleID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, is_sample, created_at, updated_at)
+		VALUES ($1, $2, 'Sample case 1', 1, true, true, now(), now())
+	`, sampleID, problemID)
+	if err != nil {
+		t.Fatalf("failed to insert sample testcase: %v", err)
+	}
+
+	hiddenID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, is_sample, created_at, updated_at)
+		VALUES ($1, $2, 'System case 1', 2, true, false, now(), now())
+	`, hiddenID, problemID)
+	if err != nil {
+		t.Fatalf("failed to insert hidden testcase: %v", err)
+	}
+
+	// Upload mock file content to S3
+	sampleInKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID, sampleID)
+	sampleOutKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID, sampleID)
+	hiddenInKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID, hiddenID)
+	hiddenOutKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID, hiddenID)
+
+	_, _ = services.UploadFile(context.Background(), sampleInKey, strings.NewReader("sample in"), "text/plain")
+	_, _ = services.UploadFile(context.Background(), sampleOutKey, strings.NewReader("sample out"), "text/plain")
+	_, _ = services.UploadFile(context.Background(), hiddenInKey, strings.NewReader("hidden in"), "text/plain")
+	_, _ = services.UploadFile(context.Background(), hiddenOutKey, strings.NewReader("hidden out"), "text/plain")
+
+	// 1. Student downloads sample testcase (succeeds 200 OK)
+	req1, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/output", problemID, sampleID), nil)
+	req1.Header.Set("Authorization", "Bearer "+studentSession.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+	if w1.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for student downloading sample case, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// 2. Student downloads hidden testcase (fails 403 Forbidden)
+	req2, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/output", problemID, hiddenID), nil)
+	req2.Header.Set("Authorization", "Bearer "+studentSession.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+	if w2.Code != http.StatusForbidden {
+		t.Errorf("expected 403 Forbidden for student downloading hidden case output, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// 3. Collaborator downloads hidden testcase (succeeds 200 OK)
+	req3, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/output", problemID, hiddenID), nil)
+	req3.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+	if w3.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for collaborator downloading hidden case output, got %d. Body: %s", w3.Code, w3.Body.String())
 	}
 }

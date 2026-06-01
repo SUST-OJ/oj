@@ -40,9 +40,10 @@ type SortTestcasesRequest struct {
 	TestcaseIDs []uuid.UUID `json:"testcase_ids" binding:"required"`
 }
 
-// UpdateTestcaseRequest represents the payload to update a testcase label.
+// UpdateTestcaseRequest represents the payload to update a testcase label and sample status.
 type UpdateTestcaseRequest struct {
-	Label string `json:"label" binding:"required,min=1,max=100"`
+	Label    string `json:"label" binding:"required,min=1,max=100"`
+	IsSample *bool  `json:"is_sample"`
 }
 
 // TestcaseResponse represents the structured details returned for a testcase.
@@ -52,6 +53,7 @@ type TestcaseResponse struct {
 	Label     *string   `json:"label,omitempty"`
 	Serial    int       `json:"serial"`
 	HasOutput bool      `json:"has_output"`
+	IsSample  bool      `json:"is_sample"`
 	InputURL  string    `json:"input_url"`
 	OutputURL *string   `json:"output_url,omitempty"`
 }
@@ -527,9 +529,10 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 
 		// Insert Testcase record
 		labelVal := strings.ReplaceAll(g.Label, "_", " ")
+		isSample := strings.Contains(strings.ToLower(labelVal), "sample")
 		_, err = tx.Exec(
-			`INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-			testcaseID, problemID, labelVal, serial, hasOutput, now,
+			`INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, is_sample, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+			testcaseID, problemID, labelVal, serial, hasOutput, isSample, now,
 		)
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "failed to insert testcase record into database", "error", err, "problemID", problemID)
@@ -548,6 +551,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			Label:     &labelVal,
 			Serial:    serial,
 			HasOutput: hasOutput,
+			IsSample:  isSample,
 			CreatedAt: now,
 			UpdatedAt: now,
 		})
@@ -599,6 +603,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			Label:     tc.Label,
 			Serial:    tc.Serial,
 			HasOutput: tc.HasOutput,
+			IsSample:  tc.IsSample,
 			InputURL:  inputURL,
 			OutputURL: outputURL,
 		})
@@ -869,10 +874,16 @@ func V1UpdateTestcaseController(c *gin.Context) {
 	}
 
 	now := time.Now().UTC()
-	result, err := db.Exec(
-		`UPDATE "sustoj"."Testcases" SET label = $1, updated_at = $2 WHERE id = $3 AND problem_id = $4`,
-		req.Label, now, testcaseID, problemID,
-	)
+	var query string
+	var args []interface{}
+	if req.IsSample != nil {
+		query = `UPDATE "sustoj"."Testcases" SET label = $1, is_sample = $2, updated_at = $3 WHERE id = $4 AND problem_id = $5`
+		args = []interface{}{req.Label, *req.IsSample, now, testcaseID, problemID}
+	} else {
+		query = `UPDATE "sustoj"."Testcases" SET label = $1, updated_at = $2 WHERE id = $3 AND problem_id = $4`
+		args = []interface{}{req.Label, now, testcaseID, problemID}
+	}
+	result, err := db.Exec(query, args...)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to update testcase label", "error", err, "testcaseID", testcaseID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -983,7 +994,7 @@ func V1ListTestcasesController(c *gin.Context) {
 	var testcases []v1_models.Testcase
 	err = db.Select(
 		&testcases,
-		`SELECT id, problem_id, label, serial, has_output, created_at, updated_at FROM "sustoj"."Testcases" WHERE problem_id = $1 ORDER BY serial ASC`,
+		`SELECT id, problem_id, label, serial, has_output, is_sample, created_at, updated_at FROM "sustoj"."Testcases" WHERE problem_id = $1 ORDER BY serial ASC`,
 		problemID,
 	)
 	if err != nil {
@@ -1012,6 +1023,7 @@ func V1ListTestcasesController(c *gin.Context) {
 			Label:     tc.Label,
 			Serial:    tc.Serial,
 			HasOutput: tc.HasOutput,
+			IsSample:  tc.IsSample,
 			InputURL:  inputURL,
 			OutputURL: outputURL,
 		})
@@ -1111,25 +1123,9 @@ func V1GetTestcaseFileController(c *gin.Context) {
 		return
 	}
 
-	if problem.Status == v1_models.ProblemStatusDraft || problem.Status == v1_models.ProblemStatusPending {
-		if currentUser.Type != v1_models.UserTypeAdmin {
-			var count int
-			err = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problemID, currentUser.ID)
-			if err != nil || count == 0 {
-				c.JSON(http.StatusForbidden, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "Access denied: You are not a collaborator on this problem",
-					},
-				})
-				return
-			}
-		}
-	}
-
 	// Verify testcase exists for this problem
 	var tc v1_models.Testcase
-	err = db.Get(&tc, `SELECT id, has_output FROM "sustoj"."Testcases" WHERE id = $1 AND problem_id = $2`, testcaseID, problemID)
+	err = db.Get(&tc, `SELECT id, has_output, is_sample FROM "sustoj"."Testcases" WHERE id = $1 AND problem_id = $2`, testcaseID, problemID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
@@ -1148,6 +1144,41 @@ func V1GetTestcaseFileController(c *gin.Context) {
 			},
 		})
 		return
+	}
+
+	// Determine if the current user has full access (admin or collaborator)
+	isCollabOrAdmin := currentUser.Type == v1_models.UserTypeAdmin
+	if !isCollabOrAdmin {
+		var count int
+		err = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problemID, currentUser.ID)
+		if err == nil && count > 0 {
+			isCollabOrAdmin = true
+		}
+	}
+
+	// Enforce security restrictions for non-collaborators / non-admins
+	if !isCollabOrAdmin {
+		// Non-collaborators are denied access to draft/pending problems entirely
+		if problem.Status == v1_models.ProblemStatusDraft || problem.Status == v1_models.ProblemStatusPending {
+			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Access denied: You are not a collaborator on this problem",
+				},
+			})
+			return
+		}
+
+		// For published problems, non-collaborators can only download sample testcase files
+		if !tc.IsSample {
+			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Access denied: Non-sample testcase files are restricted",
+				},
+			})
+			return
+		}
 	}
 
 	// Enforce output presence protection

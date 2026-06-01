@@ -13,6 +13,7 @@ type Testcase struct {
 	Label     *string   `db:"label" json:"label,omitempty"`
 	Serial    int       `db:"serial" json:"serial"`
 	HasOutput bool      `db:"has_output" json:"has_output"`
+	IsSample  bool      `db:"is_sample" json:"is_sample"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 }

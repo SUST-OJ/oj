@@ -41,6 +41,7 @@ CREATE TABLE "sustoj"."Testcases" (
                                       "label" varchar,
                                       "serial" int NOT NULL,
                                       "has_output" boolean NOT NULL DEFAULT false,
+                                      "is_sample" boolean NOT NULL DEFAULT false,
                                       "created_at" timestamp NOT NULL DEFAULT now(),
                                       "updated_at" timestamp NOT NULL DEFAULT now(),
                                       PRIMARY KEY ("id")
@@ -106,7 +107,7 @@ ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_
 ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_testcase" FOREIGN KEY("testcase_id") REFERENCES "sustoj"."Testcases"("id");
 
 ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "fk_testcases_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
-ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "uq_testcases_problem_id_serial" UNIQUE ("problem_id", "serial");
+ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "uq_testcases_problem_id_serial" UNIQUE ("problem_id", "serial") DEFERRABLE INITIALLY DEFERRED;
 
 CREATE INDEX "idx_problems_tags" ON "sustoj"."Problems" USING GIN ("tags");
 CREATE INDEX "idx_submissions_problem_id" ON "sustoj"."Submissions"("problem_id");
