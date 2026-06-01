@@ -147,6 +147,18 @@ func RevokeAllUserSessions(userID uuid.UUID) error {
 	return nil
 }
 
+// RevokeOtherUserSessions deletes all user sessions except the current active session.
+func RevokeOtherUserSessions(userID uuid.UUID, currentToken string) error {
+	db := database.GetDB()
+	query := `DELETE FROM "sustoj"."Sessions" WHERE user_id = $1 AND token != $2`
+	_, err := db.Exec(query, userID, hashToken(currentToken))
+	if err != nil {
+		return fmt.Errorf("failed to revoke other user sessions: %w", err)
+	}
+	return nil
+}
+
+
 // StartExpiredSessionCleanupWorker runs a background goroutine that periodically prunes expired sessions.
 func StartExpiredSessionCleanupWorker(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)

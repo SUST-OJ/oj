@@ -33,9 +33,10 @@ type RequestEmailChangeOTPRequest struct {
 
 // ConfirmEmailChangeRequest is the payload to confirm an email change using an OTP.
 type ConfirmEmailChangeRequest struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required"`
-	OTP      string `json:"otp" binding:"required,len=6"`
+	Email               string `json:"email" binding:"required,email"`
+	Password            string `json:"password" binding:"required"`
+	OTP                 string `json:"otp" binding:"required,len=6"`
+	RevokeOtherSessions *bool  `json:"revoke_other_sessions"`
 }
 
 // UserProfileResponse represents the user data returned in API responses.
@@ -497,6 +498,19 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
 		})
 		return
+	}
+
+	if req.RevokeOtherSessions != nil && *req.RevokeOtherSessions {
+		sessionTokenVal, exists := c.Get("session_token")
+		if exists {
+			sessionToken, ok := sessionTokenVal.(string)
+			if ok {
+				err := services.RevokeOtherUserSessions(currentUser.ID, sessionToken)
+				if err != nil {
+					slog.WarnContext(c.Request.Context(), "failed to revoke other user sessions on email change", "error", err, "userID", currentUser.ID)
+				}
+			}
+		}
 	}
 
 	var updatedUser v1_models.User

@@ -14,6 +14,7 @@ import (
 	"sust-oj/back/services"
 	"sust-oj/back/testhelpers"
 	"testing"
+	"time"
 
 	"sust-oj/back/database"
 
@@ -416,3 +417,165 @@ func TestManualVerificationFlow(t *testing.T) {
 		t.Errorf("expected student to be verified = true after admin approval")
 	}
 }
+
+func TestConfirmEmailChangeRevokesOtherSessions(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Create a test user
+	userID := createTestUser(t, "emailchanger", "oldemail@gmail.com", "password123", v1_models.UserTypeStudent, true)
+
+	// 2. Create 3 distinct sessions (representing 3 logged-in devices)
+	sessionA, err := services.CreateSession(userID, "DeviceA", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("failed to create session A: %v", err)
+	}
+	sessionB, err := services.CreateSession(userID, "DeviceB", "127.0.0.2")
+	if err != nil {
+		t.Fatalf("failed to create session B: %v", err)
+	}
+	sessionC, err := services.CreateSession(userID, "DeviceC", "127.0.0.3")
+	if err != nil {
+		t.Fatalf("failed to create session C: %v", err)
+	}
+
+	// 3. Insert a valid OTP into EmailVerifications table
+	newEmail := "newemail@gmail.com"
+	otp := "123456"
+	verificationID := uuid.New()
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+	createdAt := time.Now().UTC()
+
+	_, err = db.Exec(
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
+		verificationID, strings.ToLower(newEmail), otp, expiresAt, createdAt,
+	)
+	if err != nil {
+		t.Fatalf("failed to insert mock email verification: %v", err)
+	}
+
+	// 4. Set up Router with auth middleware and confirm email change controller
+	r := gin.New()
+	r.PUT("/me/email", v1_middlewares.RequireAuth(), V1ConfirmEmailChangeController)
+
+	// We want to test when revoke_other_sessions is true.
+	// 5. Perform the request using Session A (Device A) with revoke_other_sessions: true
+	revokeTrue := true
+	confirmReq := ConfirmEmailChangeRequest{
+		Email:               newEmail,
+		Password:            "password123",
+		OTP:                 otp,
+		RevokeOtherSessions: &revokeTrue,
+	}
+
+	body, _ := json.Marshal(confirmReq)
+	req, _ := http.NewRequest("PUT", "/me/email", bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// Verify the email in the DB has changed
+	var updatedUser v1_models.User
+	err = db.Get(&updatedUser, `SELECT email FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if err != nil {
+		t.Fatalf("failed to query updated user: %v", err)
+	}
+	if updatedUser.Email != strings.ToLower(newEmail) {
+		t.Errorf("expected email to be %s, got %s", strings.ToLower(newEmail), updatedUser.Email)
+	}
+
+	// Verify that Session A is still active and valid in the DB
+	_, err = services.VerifySession(sessionA.Token)
+	if err != nil {
+		t.Errorf("expected Session A to remain valid, but got error: %v", err)
+	}
+
+	// Verify that Session B and Session C are revoked (should return ErrSessionNotFound)
+	_, err = services.VerifySession(sessionB.Token)
+	if err == nil {
+		t.Errorf("expected Session B to be revoked, but it is still valid")
+	}
+	_, err = services.VerifySession(sessionC.Token)
+	if err == nil {
+		t.Errorf("expected Session C to be revoked, but it is still valid")
+	}
+}
+
+func TestConfirmEmailChangeKeepsOtherSessions(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Create a test user
+	userID := createTestUser(t, "emailchanger2", "oldemail2@gmail.com", "password123", v1_models.UserTypeStudent, true)
+
+	// 2. Create 2 distinct sessions
+	sessionA, err := services.CreateSession(userID, "DeviceA", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("failed to create session A: %v", err)
+	}
+	sessionB, err := services.CreateSession(userID, "DeviceB", "127.0.0.2")
+	if err != nil {
+		t.Fatalf("failed to create session B: %v", err)
+	}
+
+	// 3. Insert a valid OTP
+	newEmail := "newemail2@gmail.com"
+	otp := "123456"
+	verificationID := uuid.New()
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+	createdAt := time.Now().UTC()
+
+	_, err = db.Exec(
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
+		verificationID, strings.ToLower(newEmail), otp, expiresAt, createdAt,
+	)
+	if err != nil {
+		t.Fatalf("failed to insert mock email verification: %v", err)
+	}
+
+	// 4. Set up Router
+	r := gin.New()
+	r.PUT("/me/email", v1_middlewares.RequireAuth(), V1ConfirmEmailChangeController)
+
+	// 5. Perform request with revoke_other_sessions: false
+	revokeFalse := false
+	confirmReq := ConfirmEmailChangeRequest{
+		Email:               newEmail,
+		Password:            "password123",
+		OTP:                 otp,
+		RevokeOtherSessions: &revokeFalse,
+	}
+
+	body, _ := json.Marshal(confirmReq)
+	req, _ := http.NewRequest("PUT", "/me/email", bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// Verify both sessions remain valid in the DB
+	_, err = services.VerifySession(sessionA.Token)
+	if err != nil {
+		t.Errorf("expected Session A to remain valid, but got error: %v", err)
+	}
+	_, err = services.VerifySession(sessionB.Token)
+	if err != nil {
+		t.Errorf("expected Session B to remain valid, but got error: %v", err)
+	}
+}
+
