@@ -380,3 +380,235 @@ func TestBulkUploadTestcasesContentTypeLimit(t *testing.T) {
 		t.Errorf("expected error message to complain about plain text requirement, got: %v", resp.Error)
 	}
 }
+
+func TestDeleteTestcaseRecompaction(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	setterID := createTestUser(t, "recompactsetter", "recompact@sust.edu", v1_models.UserTypeProblemSetter)
+	setterSession, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	authMid := testRequireAuthMiddleware()
+
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+	r.DELETE("/problems/:id/testcases/:testcase_id", authMid, V1DeleteTestcaseController)
+
+	// Create problem
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Recompaction Problem",
+		Statement:   "Draft problem.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"recompact"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	// Upload 3 testcases
+	zipFiles := map[string]string{
+		"1_case.in":  "input 1\n",
+		"1_case.out": "output 1\n",
+		"2_case.in":  "input 2\n",
+		"2_case.out": "output 2\n",
+		"3_case.in":  "input 3\n",
+		"3_case.out": "output 3\n",
+	}
+	body, contentType := createZipMultipartRequest(t, zipFiles)
+
+	req2, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body)
+	req2.Header.Set("Content-Type", contentType)
+	req2.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for bulk upload, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	var uploadResp v1_models.StatusResponse
+	_ = json.Unmarshal(w2.Body.Bytes(), &uploadResp)
+	responseList := uploadResp.Data.([]interface{})
+
+	if len(responseList) != 3 {
+		t.Fatalf("expected 3 testcases registered, got %d", len(responseList))
+	}
+
+	// We want to delete testcase with serial 2
+	var tc2ID string
+	var tc1ID string
+	var tc3ID string
+	for _, rawTc := range responseList {
+		tcMap := rawTc.(map[string]interface{})
+		serialVal := int(tcMap["serial"].(float64))
+		if serialVal == 1 {
+			tc1ID = tcMap["id"].(string)
+		} else if serialVal == 2 {
+			tc2ID = tcMap["id"].(string)
+		} else if serialVal == 3 {
+			tc3ID = tcMap["id"].(string)
+		}
+	}
+
+	if tc1ID == "" || tc2ID == "" || tc3ID == "" {
+		t.Fatalf("expected to find testcase IDs for all 3 serials")
+	}
+
+	// Delete testcase with serial 2
+	req3, _ := http.NewRequest("DELETE", fmt.Sprintf("/problems/%s/testcases/%s", problemID, tc2ID), nil)
+	req3.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for delete, got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+
+	// Verify DB entry for testcase 2 is gone
+	var count int
+	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE id = $1`, tc2ID)
+	if count != 0 {
+		t.Errorf("expected testcase 2 to be deleted from database")
+	}
+
+	// Verify testcase 1 is still serial 1
+	var tc1DB v1_models.Testcase
+	err := db.Get(&tc1DB, `SELECT serial FROM "sustoj"."Testcases" WHERE id = $1`, tc1ID)
+	if err != nil {
+		t.Fatalf("failed to query testcase 1: %v", err)
+	}
+	if tc1DB.Serial != 1 {
+		t.Errorf("expected testcase 1 to remain serial 1, got %d", tc1DB.Serial)
+	}
+
+	// Verify testcase 3 is now serial 2
+	var tc3DB v1_models.Testcase
+	err = db.Get(&tc3DB, `SELECT serial FROM "sustoj"."Testcases" WHERE id = $1`, tc3ID)
+	if err != nil {
+		t.Fatalf("failed to query testcase 3: %v", err)
+	}
+	if tc3DB.Serial != 2 {
+		t.Errorf("expected testcase 3 to be recompacted to serial 2, got %d", tc3DB.Serial)
+	}
+}
+
+func TestBulkUploadOverwrite(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	setterID := createTestUser(t, "overwritesetter", "overwrite@sust.edu", v1_models.UserTypeProblemSetter)
+	setterSession, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	authMid := testRequireAuthMiddleware()
+
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+
+	// Create problem
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Overwrite Problem",
+		Statement:   "Draft problem.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"overwrite"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	// First bulk upload (2 testcases)
+	zipFiles1 := map[string]string{
+		"1_case1.in":  "in1\n",
+		"1_case1.out": "out1\n",
+		"2_case2.in":  "in2\n",
+		"2_case2.out": "out2\n",
+	}
+	body1, contentType1 := createZipMultipartRequest(t, zipFiles1)
+
+	req2, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body1)
+	req2.Header.Set("Content-Type", contentType1)
+	req2.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for first upload, got %d", w2.Code)
+	}
+
+	// Verify 2 testcases exist in DB
+	var initialCount int
+	_ = db.Get(&initialCount, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
+	if initialCount != 2 {
+		t.Fatalf("expected 2 testcases initially, got %d", initialCount)
+	}
+
+	// Second bulk upload (2 new testcases)
+	zipFiles2 := map[string]string{
+		"1_newcase1.in":  "newin1\n",
+		"1_newcase1.out": "newout1\n",
+		"2_newcase2.in":  "newin2\n",
+		"2_newcase2.out": "newout2\n",
+	}
+	body2, contentType2 := createZipMultipartRequest(t, zipFiles2)
+
+	req3, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body2)
+	req3.Header.Set("Content-Type", contentType2)
+	req3.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for second upload (overwrite), got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+
+	// Verify that the old testcases are overwritten and only 2 new testcases exist
+	var finalCount int
+	_ = db.Get(&finalCount, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
+	if finalCount != 2 {
+		t.Errorf("expected exactly 2 testcases after overwrite, got %d", finalCount)
+	}
+
+	// Verify serials are 1 and 2 and belong to new testcases
+	var testcases []v1_models.Testcase
+	err := db.Select(&testcases, `SELECT serial, label FROM "sustoj"."Testcases" WHERE problem_id = $1 ORDER BY serial ASC`, problemID)
+	if err != nil {
+		t.Fatalf("failed to query testcases: %v", err)
+	}
+
+	if len(testcases) != 2 {
+		t.Fatalf("expected 2 testcases, got %d", len(testcases))
+	}
+
+	if testcases[0].Serial != 1 || *testcases[0].Label != "newcase1" {
+		t.Errorf("expected first testcase to be newcase1 with serial 1, got serial %d label %s", testcases[0].Serial, *testcases[0].Label)
+	}
+
+	if testcases[1].Serial != 2 || *testcases[1].Label != "newcase2" {
+		t.Errorf("expected second testcase to be newcase2 with serial 2, got serial %d label %s", testcases[1].Serial, *testcases[1].Label)
+	}
+}

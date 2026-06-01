@@ -106,6 +106,7 @@ ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_
 ALTER TABLE "sustoj"."SubmissionTestcase" ADD CONSTRAINT "fk_submissiontestcase_testcase" FOREIGN KEY("testcase_id") REFERENCES "sustoj"."Testcases"("id");
 
 ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "fk_testcases_problem" FOREIGN KEY("problem_id") REFERENCES "sustoj"."Problems"("id");
+ALTER TABLE "sustoj"."Testcases" ADD CONSTRAINT "uq_testcases_problem_id_serial" UNIQUE ("problem_id", "serial");
 
 CREATE INDEX "idx_problems_tags" ON "sustoj"."Problems" USING GIN ("tags");
 CREATE INDEX "idx_submissions_problem_id" ON "sustoj"."Submissions"("problem_id");
@@ -182,4 +183,4 @@ DROP TYPE IF EXISTS "sustoj"."prog_language";
 DROP TYPE IF EXISTS "sustoj"."verdict_type";
 DROP TYPE IF EXISTS "sustoj"."prob_status";
 
-DROP SCHEMA IF EXISTS "sustoj";
+DROP SCHEMA IF EXISTS "sustoj" CASCADE;

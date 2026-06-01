@@ -353,6 +353,33 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		_ = tx.Rollback()
 	}()
 
+	// Retrieve all existing testcases for the problem so we can clean up their S3 objects on success
+	var oldTestcases []v1_models.Testcase
+	err = tx.Select(&oldTestcases, `SELECT id, has_output FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to query existing testcases for bulk overwrite", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	// Delete all existing database records for this problem's testcases
+	_, err = tx.Exec(`DELETE FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to delete existing testcase records for bulk overwrite", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
 	var createdTestcases []v1_models.Testcase
 	now := time.Now().UTC()
 
@@ -519,6 +546,23 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			},
 		})
 		return
+	}
+
+	// Clean up old S3 objects for the overwritten testcases
+	for _, tc := range oldTestcases {
+		inKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID.String(), tc.ID.String())
+		err = services.DeleteFile(c.Request.Context(), inKey)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "failed to delete S3 input file on bulk testcase overwrite", "error", err, "key", inKey)
+		}
+
+		if tc.HasOutput {
+			outKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID.String(), tc.ID.String())
+			err = services.DeleteFile(c.Request.Context(), outKey)
+			if err != nil {
+				slog.WarnContext(c.Request.Context(), "failed to delete S3 output file on bulk testcase overwrite", "error", err, "key", outKey)
+			}
+		}
 	}
 
 	// Format response including URLs
@@ -1214,9 +1258,25 @@ func V1DeleteTestcaseController(c *gin.Context) {
 		}
 	}
 
+	// Start transaction
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to start testcase delete transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
 	// Verify testcase exists
 	var tc v1_models.Testcase
-	err = db.Get(&tc, `SELECT id, has_output FROM "sustoj"."Testcases" WHERE id = $1 AND problem_id = $2`, testcaseID, problemID)
+	err = tx.Get(&tc, `SELECT id, serial, has_output FROM "sustoj"."Testcases" WHERE id = $1 AND problem_id = $2`, testcaseID, problemID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
@@ -1238,9 +1298,38 @@ func V1DeleteTestcaseController(c *gin.Context) {
 	}
 
 	// Delete from database
-	_, err = db.Exec(`DELETE FROM "sustoj"."Testcases" WHERE id = $1`, testcaseID)
+	_, err = tx.Exec(`DELETE FROM "sustoj"."Testcases" WHERE id = $1`, testcaseID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to delete testcase record from database", "error", err, "testcaseID", testcaseID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	// Recompact serial sequence for remaining testcases
+	now := time.Now().UTC()
+	_, err = tx.Exec(
+		`UPDATE "sustoj"."Testcases" SET serial = serial - 1, updated_at = $1 WHERE problem_id = $2 AND serial > $3`,
+		now, problemID, tc.Serial,
+	)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to recompact testcase serials on deletion", "error", err, "problemID", problemID, "deletedSerial", tc.Serial)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit testcase deletion transaction", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
