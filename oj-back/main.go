@@ -92,6 +92,7 @@ func main() {
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
 	services.StartExpiredSessionCleanupWorker(cleanupCtx, 1*time.Hour)
+	services.StartOrphanedS3CleanupWorker(cleanupCtx, 1*time.Hour)
 
 	// Initialize Unified Telemetry (Traces + Logs direct to OTel)
 	log.Println("Setting up telemetry...")

@@ -3,6 +3,7 @@ package problems
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -353,6 +354,20 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		_ = tx.Rollback()
 	}()
 
+	var uploadedS3Keys []string
+	txCommitted := false
+	defer func() {
+		if !txCommitted {
+			slog.InfoContext(c.Request.Context(), "Bulk upload failed mid-transaction; cleaning up uploaded files", "count", len(uploadedS3Keys))
+			for _, key := range uploadedS3Keys {
+				err := services.DeleteFile(context.Background(), key)
+				if err != nil {
+					slog.Warn("failed to delete orphaned S3 file on bulk upload failure", "error", err, "key", key)
+				}
+			}
+		}
+	}()
+
 	// Retrieve all existing testcases for the problem so we can clean up their S3 objects on success
 	var oldTestcases []v1_models.Testcase
 	err = tx.Select(&oldTestcases, `SELECT id, has_output FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
@@ -445,6 +460,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			})
 			return
 		}
+		uploadedS3Keys = append(uploadedS3Keys, inKey)
 
 		hasOutput := false
 		if g.Output != nil {
@@ -505,6 +521,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 				})
 				return
 			}
+			uploadedS3Keys = append(uploadedS3Keys, outKey)
 			hasOutput = true
 		}
 
@@ -547,6 +564,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		})
 		return
 	}
+	txCommitted = true
 
 	// Clean up old S3 objects for the overwritten testcases
 	for _, tc := range oldTestcases {

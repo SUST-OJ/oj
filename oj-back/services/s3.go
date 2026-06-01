@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -139,4 +140,49 @@ func DeleteFile(ctx context.Context, key string) error {
 	}
 
 	return nil
+}
+
+// S3Object represents a metadata summary of a file in S3.
+type S3Object struct {
+	Key          string
+	LastModified time.Time
+}
+
+// ListObjects lists all objects under a given prefix in the S3 bucket.
+func ListObjects(ctx context.Context, prefix string) ([]S3Object, error) {
+	if s3Client == nil {
+		return nil, errors.New("s3 client is not initialized")
+	}
+
+	var objects []S3Object
+	var continuationToken *string
+
+	for {
+		result, err := s3Client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket:            aws.String(bucketName),
+			Prefix:            aws.String(prefix),
+			ContinuationToken: continuationToken,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to list S3 objects under prefix %s: %w", prefix, err)
+		}
+
+		for _, obj := range result.Contents {
+			var lastMod time.Time
+			if obj.LastModified != nil {
+				lastMod = *obj.LastModified
+			}
+			objects = append(objects, S3Object{
+				Key:          aws.ToString(obj.Key),
+				LastModified: lastMod,
+			})
+		}
+
+		if !aws.ToBool(result.IsTruncated) {
+			break
+		}
+		continuationToken = result.NextContinuationToken
+	}
+
+	return objects, nil
 }

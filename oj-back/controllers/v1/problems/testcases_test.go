@@ -3,6 +3,7 @@ package problems
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -13,6 +14,7 @@ import (
 	"sust-oj/back/services"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -610,5 +612,118 @@ func TestBulkUploadOverwrite(t *testing.T) {
 
 	if testcases[1].Serial != 2 || *testcases[1].Label != "newcase2" {
 		t.Errorf("expected second testcase to be newcase2 with serial 2, got serial %d label %s", testcases[1].Serial, *testcases[1].Label)
+	}
+}
+
+func TestOrphanedS3CleanupWorker(t *testing.T) {
+	// Disable threshold protection for testing so files are deleted immediately
+	oldThreshold := services.ActiveUploadProtectionThreshold
+	services.ActiveUploadProtectionThreshold = 0
+	defer func() { services.ActiveUploadProtectionThreshold = oldThreshold }()
+
+	// Upload fake file to S3 that has no matching database testcase record
+	fakeTestcaseID := uuid.New()
+	fakeProblemID := uuid.New()
+	s3Key := fmt.Sprintf("testcases/%s/%s/input.txt", fakeProblemID.String(), fakeTestcaseID.String())
+	_, err := services.UploadFile(context.Background(), s3Key, strings.NewReader("fake content"), "text/plain")
+	if err != nil {
+		t.Fatalf("failed to upload S3 file: %v", err)
+	}
+
+	// Verify it exists in S3 initially
+	reader, err := services.DownloadFile(context.Background(), s3Key)
+	if err != nil {
+		t.Fatalf("failed to download uploaded file: %v", err)
+	}
+	reader.Close()
+
+	// Start worker with a short interval
+	ctx, cancel := context.WithCancel(context.Background())
+	services.StartOrphanedS3CleanupWorker(ctx, 20*time.Millisecond)
+
+	// Wait for the worker ticker to fire and execute the cleanup
+	time.Sleep(100 * time.Millisecond)
+	cancel() // Stop the background worker
+
+	// Verify the S3 file is now successfully deleted
+	_, err = services.DownloadFile(context.Background(), s3Key)
+	if err == nil {
+		t.Errorf("expected S3 file to be deleted by background cleanup worker, but it still exists")
+	}
+}
+
+func TestBulkUploadRollbackCleanup(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	setterID := createTestUser(t, "rollbacksetter", "rollback@sust.edu", v1_models.UserTypeProblemSetter)
+	setterSession, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	authMid := testRequireAuthMiddleware()
+
+	r.POST("/problems", authMid, V1CreateProblemController)
+	r.POST("/problems/:id/testcases/bulk", authMid, V1BulkUploadTestcasesController)
+
+	// Create problem
+	createReq, _ := json.Marshal(CreateProblemRequest{
+		Title:       "Rollback Problem",
+		Statement:   "Draft problem.",
+		MemoryLimit: 256.0,
+		TimeLimit:   1.0,
+		Tags:        []string{"rollback"},
+	})
+	req1, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(createReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	var createResp v1_models.StatusResponse
+	_ = json.Unmarshal(w1.Body.Bytes(), &createResp)
+	createdProblemMap := createResp.Data.(map[string]interface{})
+	problemID := createdProblemMap["id"].(string)
+
+	// ZIP containing a normal testcase and a binary testcase to trigger mid-loop validation failure
+	zipFiles := map[string]string{
+		"1_normal.in":  "input 1\n",
+		"1_normal.out": "output 1\n",
+		"2_binary.in":  "\x00\x01\x02\x03\x04\x05", // binary bytes trigger 400 Bad Request
+		"2_binary.out": "output 2\n",
+	}
+	body, contentType := createZipMultipartRequest(t, zipFiles)
+
+	req2, _ := http.NewRequest("POST", fmt.Sprintf("/problems/%s/testcases/bulk", problemID), &body)
+	req2.Header.Set("Content-Type", contentType)
+	req2.Header.Set("Authorization", "Bearer "+setterSession.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for binary file validation failure, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// Verify that NO testcase was created in the database
+	var count int
+	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Testcases" WHERE problem_id = $1`, problemID)
+	if count != 0 {
+		t.Errorf("expected 0 testcases in database due to transaction rollback, got %d", count)
+	}
+
+	// Verify that no S3 objects remain in S3 (they should have been cleaned up by the defer block)
+	objects, err := services.ListObjects(context.Background(), fmt.Sprintf("testcases/%s/", problemID))
+	if err != nil {
+		t.Fatalf("failed to list S3 objects: %v", err)
+	}
+
+	if len(objects) != 0 {
+		t.Errorf("expected 0 files in S3 after rollback cleanup, but found %d files", len(objects))
+		for _, obj := range objects {
+			t.Logf("Remaining S3 key: %s", obj.Key)
+		}
 	}
 }
