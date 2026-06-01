@@ -25,6 +25,7 @@ type PasswordReset struct {
 	OTP       string    `db:"otp" json:"otp"`
 	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 	Used      bool      `db:"used" json:"used"`
+	Attempts  int       `db:"attempts" json:"attempts"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
@@ -36,6 +37,7 @@ type EmailVerification struct {
 	Purpose   string    `db:"purpose" json:"purpose"`
 	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 	Used      bool      `db:"used" json:"used"`
+	Attempts  int       `db:"attempts" json:"attempts"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 

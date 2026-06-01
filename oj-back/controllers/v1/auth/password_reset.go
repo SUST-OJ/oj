@@ -197,13 +197,24 @@ func V1ResetPasswordController(c *gin.Context) {
 	var otpRecord v1_models.PasswordReset
 	nowUTC := time.Now().UTC()
 	otpQuery := `
-		SELECT id, email, otp, expires_at, used, created_at
+		SELECT id, email, otp, expires_at, used, attempts, created_at
 		FROM "sustoj"."PasswordResets"
 		WHERE email = $1 AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
 	err := db.Get(&otpRecord, otpQuery, req.Email, nowUTC)
+
+	if err == nil && otpRecord.Attempts >= 5 {
+		_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`, otpRecord.ID)
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Too many failed attempts. This OTP has been invalidated. Please request a new one.",
+			},
+		})
+		return
+	}
 
 	// Secure constant-time comparison
 	var dbOTP string
@@ -217,6 +228,21 @@ func V1ResetPasswordController(c *gin.Context) {
 	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
 
 	if err != nil || !otpMatches {
+		if err == nil {
+			newAttempts := otpRecord.Attempts + 1
+			if newAttempts >= 5 {
+				_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: "Too many failed attempts. This OTP has been invalidated. Please request a new one.",
+					},
+				})
+				return
+			}
+			_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+		}
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired OTP submission attempt", "email", req.Email)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{

@@ -119,6 +119,7 @@ CREATE TABLE "sustoj"."PasswordResets" (
                                            "otp" varchar NOT NULL,
                                            "expires_at" timestamp NOT NULL,
                                            "used" boolean NOT NULL DEFAULT false,
+                                           "attempts" int NOT NULL DEFAULT 0,
                                            "created_at" timestamp NOT NULL DEFAULT now(),
                                            PRIMARY KEY ("id")
 );
@@ -144,6 +145,7 @@ CREATE TABLE "sustoj"."EmailVerifications" (
                                                "purpose" varchar NOT NULL,
                                                "expires_at" timestamp NOT NULL,
                                                "used" boolean NOT NULL DEFAULT false,
+                                               "attempts" int NOT NULL DEFAULT 0,
                                                "created_at" timestamp NOT NULL DEFAULT now(),
                                                PRIMARY KEY ("id")
 );

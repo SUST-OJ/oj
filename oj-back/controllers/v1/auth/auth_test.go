@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
@@ -13,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Setup test environment
@@ -333,3 +336,175 @@ func TestPasswordResetFlow(t *testing.T) {
 		t.Errorf("expected user sessions to be revoked on password reset")
 	}
 }
+
+func TestPasswordResetOTPBruteForceLockout(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."PasswordResets"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Create a user
+	userID := uuid.New()
+	hashed, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+		VALUES ($1, 'student', 'Test User', 'bfreset', $2, NULL, 'bfreset@gmail.com', true, now(), now())
+	`, userID, string(hashed))
+	if err != nil {
+		t.Fatalf("failed to insert user: %v", err)
+	}
+
+	// 2. Set up router
+	r := gin.New()
+	r.POST("/password-reset/otp", V1RequestPasswordResetOTPController)
+	r.POST("/password-reset/reset", V1ResetPasswordController)
+
+	// 3. Request Password Reset OTP
+	otpReqBody, _ := json.Marshal(RequestOTPRequest{
+		Email: "bfreset@gmail.com",
+	})
+	req1, _ := http.NewRequest("POST", "/password-reset/otp", bytes.NewBuffer(otpReqBody))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w1.Code)
+	}
+
+	// Fetch the correct OTP from database
+	var otpRecord v1_models.PasswordReset
+	err = db.Get(&otpRecord, `SELECT id, otp FROM "sustoj"."PasswordResets" WHERE email = 'bfreset@gmail.com' AND used = false`)
+	if err != nil {
+		t.Fatalf("failed to query OTP: %v", err)
+	}
+
+	// 4. Submit 5 incorrect OTP attempts
+	for i := 0; i < 5; i++ {
+		resetPayload := ResetPasswordRequest{
+			Email:    "bfreset@gmail.com",
+			OTP:      "000000", // Incorrect
+			Password: "newpassword123",
+		}
+		body, _ := json.Marshal(resetPayload)
+		req, _ := http.NewRequest("POST", "/password-reset/reset", bytes.NewBuffer(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if i < 4 {
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("attempt %d: expected 400 Bad Request, got %d", i+1, w.Code)
+			}
+		} else {
+			// On the 5th attempt, the OTP is invalidated and locked out
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("5th attempt: expected 400 Bad Request, got %d", w.Code)
+			}
+			// Verify response contains the lockout error message
+			var resp v1_models.StatusResponse
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error == nil || !strings.Contains(resp.Error.Message, "Too many failed attempts") {
+				t.Errorf("expected lockout error message on 5th attempt, got: %v", resp.Error)
+			}
+		}
+	}
+
+	// 5. Submit the correct OTP (should fail since it's locked out / marked used)
+	resetPayload := ResetPasswordRequest{
+		Email:    "bfreset@gmail.com",
+		OTP:      otpRecord.OTP, // Correct
+		Password: "newpassword123",
+	}
+	body, _ := json.Marshal(resetPayload)
+	req, _ := http.NewRequest("POST", "/password-reset/reset", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for correct OTP post-lockout, got %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSignupOTPBruteForceLockout(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Set up router
+	r := gin.New()
+	r.POST("/signup/otp", V1RequestSignupOTPController)
+	r.POST("/signup", V1SignupController)
+
+	// 2. Request Signup OTP
+	otpReqBody, _ := json.Marshal(SignupOTPRequest{
+		Email: "bfsignup@gmail.com",
+	})
+	req1, _ := http.NewRequest("POST", "/signup/otp", bytes.NewBuffer(otpReqBody))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w1.Code)
+	}
+
+	// Fetch correct OTP from database
+	var otpRecord v1_models.EmailVerification
+	err := db.Get(&otpRecord, `SELECT id, otp FROM "sustoj"."EmailVerifications" WHERE email = 'bfsignup@gmail.com' AND purpose = 'signup' AND used = false`)
+	if err != nil {
+		t.Fatalf("failed to query OTP: %v", err)
+	}
+
+	// 3. Submit 5 incorrect signup attempts
+	for i := 0; i < 5; i++ {
+		signupPayload := SignupRequest{
+			Username: "bfsignup",
+			Email:    "bfsignup@gmail.com",
+			Password: "password123",
+			FullName: "BF Signup",
+			OTP:      "000000", // Incorrect
+		}
+		body, _ := json.Marshal(signupPayload)
+		req, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if i < 4 {
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("attempt %d: expected 400 Bad Request, got %d", i+1, w.Code)
+			}
+		} else {
+			// On the 5th attempt, the OTP is invalidated and locked out
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("5th attempt: expected 400 Bad Request, got %d", w.Code)
+			}
+			var resp v1_models.StatusResponse
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error == nil || !strings.Contains(resp.Error.Message, "Too many failed attempts") {
+				t.Errorf("expected lockout error message on 5th attempt, got: %v", resp.Error)
+			}
+		}
+	}
+
+	// 4. Submit correct OTP (should fail due to lockout)
+	signupPayload := SignupRequest{
+		Username: "bfsignup",
+		Email:    "bfsignup@gmail.com",
+		Password: "password123",
+		FullName: "BF Signup",
+		OTP:      otpRecord.OTP, // Correct
+	}
+	body, _ := json.Marshal(signupPayload)
+	req, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for correct OTP post-lockout, got %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+

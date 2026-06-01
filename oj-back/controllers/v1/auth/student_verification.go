@@ -238,13 +238,24 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	var otpRecord v1_models.EmailVerification
 	nowUTC := time.Now().UTC()
 	otpQuery := `
-		SELECT id, email, otp, purpose, expires_at, used, created_at
+		SELECT id, email, otp, purpose, expires_at, used, attempts, created_at
 		FROM "sustoj"."EmailVerifications"
 		WHERE email = $1 AND purpose = 'student_verification' AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
 	err := db.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC)
+
+	if err == nil && otpRecord.Attempts >= 5 {
+		_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Too many failed attempts. This OTP has been invalidated. Please request a new one.",
+			},
+		})
+		return
+	}
 
 	// Secure constant-time comparison
 	var dbOTP string
@@ -258,6 +269,21 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
 
 	if err != nil || !otpMatches {
+		if err == nil {
+			newAttempts := otpRecord.Attempts + 1
+			if newAttempts >= 5 {
+				_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: "Too many failed attempts. This OTP has been invalidated. Please request a new one.",
+					},
+				})
+				return
+			}
+			_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+		}
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired student verification OTP submission attempt", "email", studentEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
