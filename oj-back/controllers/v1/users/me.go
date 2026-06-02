@@ -5,8 +5,9 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
-	"io"
+	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"strings"
 	"sust-oj/back/database"
@@ -66,19 +67,15 @@ func toUserProfileResponse(user v1_models.User) UserProfileResponse {
 	}
 }
 
-// generateEmailChangeOTP creates a secure random 6-digit numeric OTP.
+// generateEmailChangeOTP creates an unbiased secure random 6-digit numeric OTP.
 func generateEmailChangeOTP() (string, error) {
-	var table = [...]byte{'1', '2', '3', '4', '5', '6', '7', '8', '9', '0'}
-	b := make([]byte, 6)
-	n, err := io.ReadAtLeast(rand.Reader, b, 6)
-	if n != 6 || err != nil {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
 		return "", err
 	}
-	for i := range b {
-		b[i] = table[int(b[i])%len(table)]
-	}
-	return string(b), nil
+	return fmt.Sprintf("%06d", n.Int64()), nil
 }
+
 
 // @Summary		Get Current User
 // @Description	Returns the currently authenticated user's profile.
@@ -294,10 +291,11 @@ func V1RequestEmailChangeOTPController(c *gin.Context) {
 	expiresAt := time.Now().UTC().Add(15 * time.Minute)
 	createdAt := time.Now().UTC()
 
+	hashedOTP := hashOTP(otp)
 	_, err = db.Exec(
 		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
 		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		id, strings.ToLower(req.Email), otp, expiresAt, createdAt,
+		id, strings.ToLower(req.Email), hashedOTP, expiresAt, createdAt,
 	)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to store email change OTP", "error", err)
@@ -454,15 +452,16 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	}
  
 	// Secure constant-time comparison
+	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
 	if err == nil {
 		dbOTP = otpRecord.OTP
 	} else {
 		// Use dummy OTP if no active OTP was found
-		dbOTP = "xxxxxx"
+		dbOTP = hashOTP("xxxxxx")
 	}
- 
-	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
+
+	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
  
 	if err != nil || !otpMatches {
 		if err == nil {

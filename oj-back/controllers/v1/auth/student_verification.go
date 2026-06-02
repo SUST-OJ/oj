@@ -5,8 +5,9 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
-	"io"
+	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"strings"
 	"sust-oj/back/database"
@@ -30,19 +31,15 @@ type VerifyStudentOTPRequest struct {
 	OTP          string `json:"otp" binding:"required,len=6"`
 }
 
-// generateStudentVerificationOTP creates a secure random 6-digit numeric OTP.
+// generateStudentVerificationOTP creates an unbiased secure random 6-digit numeric OTP.
 func generateStudentVerificationOTP() (string, error) {
-	var table = [...]byte{'1', '2', '3', '4', '5', '6', '7', '8', '9', '0'}
-	bytes := make([]byte, 6)
-	n, err := io.ReadAtLeast(rand.Reader, bytes, 6)
-	if n != 6 || err != nil {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
 		return "", err
 	}
-	for i := 0; i < len(bytes); i++ {
-		bytes[i] = table[int(bytes[i])%len(table)]
-	}
-	return string(bytes), nil
+	return fmt.Sprintf("%06d", n.Int64()), nil
 }
+
 
 // @Summary		Request Student Verification OTP
 // @Description	Sends a 6-digit OTP to the user's student email for verification. Requires authentication.
@@ -149,11 +146,12 @@ func V1RequestStudentVerificationOTPController(c *gin.Context) {
 	expiresAt := time.Now().UTC().Add(15 * time.Minute)
 	createdAt := time.Now().UTC()
 
+	hashedOTP := hashOTP(otp)
 	insertQuery := `
 		INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
 		VALUES ($1, $2, $3, 'student_verification', $4, false, $5)
 	`
-	_, err = db.Exec(insertQuery, id, studentEmailLower, otp, expiresAt, createdAt)
+	_, err = db.Exec(insertQuery, id, studentEmailLower, hashedOTP, expiresAt, createdAt)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert student verification OTP into database", "error", err, "email", studentEmailLower)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -275,15 +273,16 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	}
  
 	// Secure constant-time comparison
+	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
 	if err == nil {
 		dbOTP = otpRecord.OTP
 	} else {
 		// Use dummy OTP if no active OTP was found
-		dbOTP = "xxxxxx"
+		dbOTP = hashOTP("xxxxxx")
 	}
- 
-	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
+
+	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
  
 	if err != nil || !otpMatches {
 		if err == nil {

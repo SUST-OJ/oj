@@ -63,13 +63,15 @@ func TestSignupFlowWithOTP(t *testing.T) {
 		t.Fatalf("failed to query signup OTP from database: %v", err)
 	}
 
+	rawOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("student@gmail.com", "signup")
+
 	// 2. Complete Signup with OTP
 	signupReqBody, _ := json.Marshal(SignupRequest{
 		Username: "studentotp",
 		Email:    "student@gmail.com",
 		Password: "password123",
 		FullName: "Sust Student",
-		OTP:      otpRecord.OTP,
+		OTP:      rawOTP,
 	})
 	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
 	req2.Header.Set("Content-Type", "application/json")
@@ -152,15 +154,14 @@ func TestSigninAndSignoutAndStudentVerification(t *testing.T) {
 	w1 := httptest.NewRecorder()
 	r.ServeHTTP(w1, req1)
 
-	var signupOTP v1_models.EmailVerification
-	_ = db.Get(&signupOTP, `SELECT otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'signup'`, "student2@gmail.com")
+	rawSignupOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("student2@gmail.com", "signup")
 
 	signupReqBody, _ := json.Marshal(SignupRequest{
 		Username: "studentotp2",
 		Email:    "student2@gmail.com",
 		Password: "password123",
 		FullName: "Sust Student 2",
-		OTP:      signupOTP.OTP,
+		OTP:      rawSignupOTP,
 	})
 	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
 	req2.Header.Set("Content-Type", "application/json")
@@ -209,10 +210,12 @@ func TestSigninAndSignoutAndStudentVerification(t *testing.T) {
 		t.Fatalf("failed to query student verification OTP: %v", err)
 	}
 
+	rawStudentOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("myemail@student.sust.edu", "student_verification")
+
 	// 3. Verify Student Email Verification OTP
 	verifyReq, _ := json.Marshal(VerifyStudentOTPRequest{
 		StudentEmail: "myemail@student.sust.edu",
-		OTP:          studentOTP.OTP,
+		OTP:          rawStudentOTP,
 	})
 	req5, _ := http.NewRequest("POST", "/verify-student/verify", bytes.NewBuffer(verifyReq))
 	req5.Header.Set("Content-Type", "application/json")
@@ -263,15 +266,14 @@ func TestPasswordResetFlow(t *testing.T) {
 	w1 := httptest.NewRecorder()
 	r.ServeHTTP(w1, req1)
 
-	var signupOTP v1_models.EmailVerification
-	_ = db.Get(&signupOTP, `SELECT otp FROM "sustoj"."EmailVerifications" WHERE email = $1 AND purpose = 'signup'`, "reset@gmail.com")
+	rawSignupOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("reset@gmail.com", "signup")
 
 	signupReqBody, _ := json.Marshal(SignupRequest{
 		Username: "resetuser",
 		Email:    "reset@gmail.com",
 		Password: "oldpassword",
 		FullName: "Reset User",
-		OTP:      signupOTP.OTP,
+		OTP:      rawSignupOTP,
 	})
 	req2, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(signupReqBody))
 	req2.Header.Set("Content-Type", "application/json")
@@ -314,10 +316,12 @@ func TestPasswordResetFlow(t *testing.T) {
 		t.Fatalf("failed to query OTP: %v", err)
 	}
 
+	rawResetOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("reset@gmail.com", "password_reset")
+
 	// Reset Password
 	resetPayload := ResetPasswordRequest{
 		Email:    "reset@gmail.com",
-		OTP:      otpRecord.OTP,
+		OTP:      rawResetOTP,
 		Password: "newpassword123",
 	}
 	body4, _ := json.Marshal(resetPayload)
@@ -457,6 +461,8 @@ func TestSignupOTPBruteForceLockout(t *testing.T) {
 		t.Fatalf("failed to query OTP: %v", err)
 	}
 
+	rawOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("bfsignup@gmail.com", "signup")
+
 	// 3. Submit 5 incorrect signup attempts
 	for i := 0; i < 5; i++ {
 		signupPayload := SignupRequest{
@@ -495,7 +501,7 @@ func TestSignupOTPBruteForceLockout(t *testing.T) {
 		Email:    "bfsignup@gmail.com",
 		Password: "password123",
 		FullName: "BF Signup",
-		OTP:      otpRecord.OTP, // Correct
+		OTP:      rawOTP, // Correct
 	}
 	body, _ := json.Marshal(signupPayload)
 	req, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(body))

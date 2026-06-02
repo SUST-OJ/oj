@@ -23,6 +23,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+
 // Setup test environment
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
@@ -451,7 +452,7 @@ func TestConfirmEmailChangeRevokesOtherSessions(t *testing.T) {
 	_, err = db.Exec(
 		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
 		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		verificationID, strings.ToLower(newEmail), otp, expiresAt, createdAt,
+		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt,
 	)
 	if err != nil {
 		t.Fatalf("failed to insert mock email verification: %v", err)
@@ -538,7 +539,7 @@ func TestConfirmEmailChangeKeepsOtherSessions(t *testing.T) {
 	_, err = db.Exec(
 		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
 		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		verificationID, strings.ToLower(newEmail), otp, expiresAt, createdAt,
+		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt,
 	)
 	if err != nil {
 		t.Fatalf("failed to insert mock email verification: %v", err)
