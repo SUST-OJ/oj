@@ -5,6 +5,7 @@ import (
 	v1_middlewares "sust-oj/back/middlewares/v1"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/time/rate"
 )
 
 // SetupV1SubmissionRoutes registers submission endpoints.
@@ -23,6 +24,6 @@ func SetupV1SubmissionRoutes(rg *gin.RouterGroup) {
 	authenticated := submissions.Group("")
 	authenticated.Use(v1_middlewares.RequireAuth())
 	{
-		authenticated.POST("", submissions_ctrl.V1CreateSubmissionController)
+		authenticated.POST("", v1_middlewares.UserRateLimit(rate.Limit(0.1), 1), submissions_ctrl.V1CreateSubmissionController)
 	}
 }

@@ -113,6 +113,9 @@ func main() {
 	// Gin setup
 	///////////////////////////////////////////
 	r := gin.New()
+	if err := r.SetTrustedProxies(GetConfig().TrustedProxies); err != nil {
+		log.Fatalf("failed to set trusted proxies: %v", err)
+	}
 
 	// Register OTel Gin middleware (Auto-creates traces for every HTTP request)
 	r.Use(otelgin.Middleware("sustoj-backend"))

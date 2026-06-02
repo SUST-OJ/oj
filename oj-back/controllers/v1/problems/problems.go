@@ -19,23 +19,23 @@ import (
 // CreateProblemRequest represents the payload to create a new draft problem.
 type CreateProblemRequest struct {
 	Title       string   `json:"title" binding:"required,min=2,max=150"`
-	Statement   string   `json:"statement" binding:"required,min=5"`
-	Note        *string  `json:"note"`
-	Editorial   *string  `json:"editorial"`
-	MemoryLimit float64  `json:"memory_limit" binding:"required,gt=0"`
-	TimeLimit   float64  `json:"time_limit" binding:"required,gt=0"`
-	Tags        []string `json:"tags"`
+	Statement   string   `json:"statement" binding:"required,min=5,max=50000"`
+	Note        *string  `json:"note" binding:"omitempty,max=10000"`
+	Editorial   *string  `json:"editorial" binding:"omitempty,max=50000"`
+	MemoryLimit float64  `json:"memory_limit" binding:"required,gt=0,lte=1024"`
+	TimeLimit   float64  `json:"time_limit" binding:"required,gt=0,lte=10"`
+	Tags        []string `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
 }
 
 // UpdateProblemRequest represents the payload to update problem details.
 type UpdateProblemRequest struct {
 	Title       string   `json:"title" binding:"required,min=2,max=150"`
-	Statement   string   `json:"statement" binding:"required,min=5"`
-	Note        *string  `json:"note"`
-	Editorial   *string  `json:"editorial"`
-	MemoryLimit float64  `json:"memory_limit" binding:"required,gt=0"`
-	TimeLimit   float64  `json:"time_limit" binding:"required,gt=0"`
-	Tags        []string `json:"tags"`
+	Statement   string   `json:"statement" binding:"required,min=5,max=50000"`
+	Note        *string  `json:"note" binding:"omitempty,max=10000"`
+	Editorial   *string  `json:"editorial" binding:"omitempty,max=50000"`
+	MemoryLimit float64  `json:"memory_limit" binding:"required,gt=0,lte=1024"`
+	TimeLimit   float64  `json:"time_limit" binding:"required,gt=0,lte=10"`
+	Tags        []string `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
 }
 
 // @Summary		Create Problem

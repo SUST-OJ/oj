@@ -171,6 +171,74 @@ func RateLimit(r rate.Limit, b int) gin.HandlerFunc {
 	}
 }
 
+// UserRateLimit creates a Gin middleware that limits requests per authenticated user.
+// If the user is not authenticated, it falls back to IP-based limiting.
+// r: limit rate (tokens per second), b: burst capacity.
+func UserRateLimit(r rate.Limit, b int) gin.HandlerFunc {
+	fallbackLimiter := NewFallbackIPRateLimiter(r, b)
+
+	return func(c *gin.Context) {
+		var limitKey string
+		var rawIP string = c.ClientIP()
+
+		if val, exists := c.Get("current_user"); exists {
+			if user, ok := val.(v1_models.User); ok {
+				limitKey = "user_ratelimit:" + c.FullPath() + ":" + user.ID.String()
+			}
+		}
+
+		if limitKey == "" {
+			limitKey = "ratelimit:" + c.FullPath() + ":" + rawIP
+		}
+
+		rdb := services.RedisClient
+		if rdb != nil {
+			nowMilli := time.Now().UnixMilli()
+			rateLimitVal := float64(r)
+
+			// Try to execute EVALSHA first for maximum performance
+			res, err := rdb.EvalSha(c.Request.Context(), tokenBucketSHA, []string{limitKey}, nowMilli, rateLimitVal, b).Result()
+			if err != nil && isNoScriptError(err) {
+				// Fallback to full EVAL if script is not loaded in Redis cache yet
+				res, err = rdb.Eval(c.Request.Context(), tokenBucketLua, []string{limitKey}, nowMilli, rateLimitVal, b).Result()
+			}
+
+			if err == nil {
+				allowed := res.(int64) == 1
+				if !allowed {
+					c.JSON(http.StatusTooManyRequests, v1_models.StatusResponse{
+						Success: false,
+						Error: &v1_models.ApiError{
+							Message: "Too many requests. Please try again later.",
+						},
+					})
+					c.Abort()
+					return
+				}
+				c.Next()
+				return
+			}
+
+			// If Redis has an execution error, log and fallback to in-memory limiter
+			slog.WarnContext(c.Request.Context(), "Redis rate limiter error, falling back to memory limiter", "error", err, "key", limitKey)
+		}
+
+		// Fallback in-memory rate limiting using limitKey as the identifier
+		lim := fallbackLimiter.GetLimiter(limitKey)
+		if !lim.Allow() {
+			c.JSON(http.StatusTooManyRequests, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Too many requests. Please try again later.",
+				},
+			})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
 func isNoScriptError(err error) bool {
 	return err != nil && (err.Error() == "NOSCRIPT No matching script. Please use EVAL." || stringsHasPrefix(err.Error(), "NOSCRIPT"))
 }

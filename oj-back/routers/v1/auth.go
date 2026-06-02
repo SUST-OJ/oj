@@ -16,13 +16,13 @@ func SetupV1AuthRoutes(rg *gin.RouterGroup) {
 	auth.POST("/signup/otp", auth2.V1RequestSignupOTPController)
 	auth.POST("/signup", auth2.V1SignupController)
 	auth.POST("/signin", auth2.V1SigninController)
-	auth.POST("/signout", auth2.V1SignoutController)
 	auth.POST("/password-reset/otp", auth2.V1RequestPasswordResetOTPController)
 	auth.POST("/password-reset/reset", auth2.V1ResetPasswordController)
 
 	// Authenticated subgroup branches off auth so it inherits the rate-limiter
 	authAuthenticated := auth.Group("")
 	authAuthenticated.Use(v1_middlewares.RequireAuth())
+	authAuthenticated.POST("/signout", auth2.V1SignoutController)
 	authAuthenticated.POST("/verify-student/otp", auth2.V1RequestStudentVerificationOTPController)
 	authAuthenticated.POST("/verify-student/verify", auth2.V1VerifyStudentEmailController)
 }

@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
 	"sust-oj/back/testhelpers"
+	v1_middlewares "sust-oj/back/middlewares/v1"
 	"testing"
 
 	"sust-oj/back/database"
@@ -253,3 +256,107 @@ func TestProblemDraftingFlow(t *testing.T) {
 		t.Errorf("expected problem to be deleted from DB")
 	}
 }
+
+func TestProblemLimitsAndValidation(t *testing.T) {
+	r := gin.New()
+	r.POST("/problems", v1_middlewares.RequireAuth(), V1CreateProblemController)
+
+	// Create setter user
+	setterID := createTestUser(t, "problemsetterval", "setterval@gmail.com", v1_models.UserTypeProblemSetter)
+	session, _ := services.CreateSession(setterID, "Agent", "127.0.0.1")
+
+	tests := []struct {
+		name         string
+		payload      CreateProblemRequest
+		expectedCode int
+	}{
+		{
+			name: "Exceeded Memory Limit",
+			payload: CreateProblemRequest{
+				Title:       "Problem A",
+				Statement:   "Solve X",
+				MemoryLimit: 2048.0, // max 1024
+				TimeLimit:   1.0,
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name: "Exceeded Time Limit",
+			payload: CreateProblemRequest{
+				Title:       "Problem B",
+				Statement:   "Solve Y",
+				MemoryLimit: 256.0,
+				TimeLimit:   20.0, // max 10
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name: "Exceeded Statement Size",
+			payload: CreateProblemRequest{
+				Title:       "Problem C",
+				Statement:   strings.Repeat("S", 55000), // max 50000
+				MemoryLimit: 256.0,
+				TimeLimit:   1.0,
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name: "Exceeded Tags Count",
+			payload: CreateProblemRequest{
+				Title:       "Problem D",
+				Statement:   "Solve Z",
+				MemoryLimit: 256.0,
+				TimeLimit:   1.0,
+				Tags:        make([]string, 25), // max 20
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name: "Exceeded Single Tag Length",
+			payload: CreateProblemRequest{
+				Title:       "Problem E",
+				Statement:   "Solve W",
+				MemoryLimit: 256.0,
+				TimeLimit:   1.0,
+				Tags:        []string{strings.Repeat("T", 60)}, // max 50
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := json.Marshal(tc.payload)
+			req, _ := http.NewRequest("POST", "/problems", bytes.NewBuffer(body))
+			req.Header.Set("Authorization", "Bearer "+session.Token)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != tc.expectedCode {
+				t.Errorf("expected code %d, got %d. Body: %s", tc.expectedCode, w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestCountingReaderZipBombMitigation(t *testing.T) {
+	data := []byte("hello world")
+	rc := io.NopCloser(bytes.NewReader(data))
+
+	// Limit to 5 bytes, reading 11 bytes should return error
+	cr := NewCountingReader(rc, 5)
+	buf := make([]byte, 12)
+	n, err := cr.Read(buf)
+
+	if err == nil {
+		t.Errorf("expected size limit error, got nil")
+	}
+	if err != nil && !strings.Contains(err.Error(), "file size limit exceeded") {
+		t.Errorf("expected size limit error message, got: %v", err)
+	}
+	if n != 11 {
+		t.Errorf("expected to read 11 bytes before triggering limit check, read %d", n)
+	}
+}
+

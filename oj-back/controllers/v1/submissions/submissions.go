@@ -28,7 +28,7 @@ var validLanguages = map[v1_models.ProgLanguage]struct{}{
 // CreateSubmissionRequest represents the payload to create a new submission.
 type CreateSubmissionRequest struct {
 	ProblemID  uuid.UUID              `json:"problem_id" binding:"required"`
-	SourceCode string                 `json:"source_code" binding:"required,min=1"`
+	SourceCode string                 `json:"source_code" binding:"required,min=1,max=65536"`
 	Language   v1_models.ProgLanguage `json:"language" binding:"required"`
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -395,9 +396,21 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 
 	db := database.GetDB()
 
+	// Start transaction immediately for SELECT FOR UPDATE and update queries (inside transaction to prevent TOCTOU races)
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin email change transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	// Ensure the new email is still not taken
 	var emailCount int
-	if err := db.Get(&emailCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE email = $1 AND id != $2`, req.Email, currentUser.ID); err != nil {
+	if err := tx.Get(&emailCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE email = $1 AND id != $2`, req.Email, currentUser.ID); err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to check email uniqueness on confirm", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
@@ -412,18 +425,6 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
-
-	// Start transaction immediately for SELECT FOR UPDATE and update queries
-	tx, err := db.Beginx()
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to begin email change transaction", "error", err)
-		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-			Success: false,
-			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
-		})
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
  
 	// Validate OTP (using FOR UPDATE to prevent TOCTOU race condition)
 	newEmailLower := strings.ToLower(req.Email)
@@ -503,6 +504,13 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to update user email", "error", err, "userID", currentUser.ID)
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			c.JSON(http.StatusConflict, v1_models.StatusResponse{
+				Success: false,
+				Error:   &v1_models.ApiError{Message: "Email address is already in use"},
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
@@ -553,12 +561,19 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	})
 }
 
-// @Summary		Delete Current User
+// DeleteMeRequest represents the payload to confirm account deletion.
+type DeleteMeRequest struct {
+	Password string `json:"password" binding:"required"`
+}
+
+// @Summary		Delete Me
 // @Description	Deletes the currently authenticated user's account and terminates their active sessions.
 // @Tags			Users
 // @Produce		json
 // @Security		BearerAuth
+// @Param			request	body		DeleteMeRequest	true	"Password confirmation"
 // @Success		200	{object}	v1_models.StatusResponse
+// @Failure		400	{object}	v1_models.StatusResponse
 // @Failure		401	{object}	v1_models.StatusResponse
 // @Failure		500	{object}	v1_models.StatusResponse
 // @Router			/v1/users/me [delete]
@@ -577,6 +592,24 @@ func V1DeleteMeController(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	var req DeleteMeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Password confirmation is required"},
+		})
+		return
+	}
+
+	// Verify password
+	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Incorrect password"},
 		})
 		return
 	}

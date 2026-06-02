@@ -3,24 +3,11 @@ package auth
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
 
 	"github.com/gin-gonic/gin"
 )
-
-// getBearerToken parses the token from the "Authorization: Bearer <token>" header.
-func getBearerToken(authHeader string) string {
-	if authHeader == "" {
-		return ""
-	}
-	parts := strings.Split(authHeader, " ")
-	if len(parts) == 2 && strings.ToLower(parts[0]) == "bearer" {
-		return parts[1]
-	}
-	return ""
-}
 
 // @Summary		Signout
 // @Description	Terminates the user session.
@@ -32,18 +19,17 @@ func getBearerToken(authHeader string) string {
 // @Failure		500	{object}	v1_models.StatusResponse
 // @Router			/v1/auth/signout [post]
 func V1SignoutController(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	token := getBearerToken(authHeader)
-
-	if token == "" {
-		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+	tokenVal, exists := c.Get("session_token")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
-				Message: "Authorization token required",
+				Message: "Authentication required",
 			},
 		})
 		return
 	}
+	token := tokenVal.(string)
 
 	err := services.RevokeSession(token)
 	if err != nil {

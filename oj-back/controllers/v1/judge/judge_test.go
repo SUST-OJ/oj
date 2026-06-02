@@ -372,3 +372,92 @@ func TestSubmitTestcaseResultMismatchVulnerability(t *testing.T) {
 	}
 }
 
+func TestSubmitTestcaseResultNegativeMetrics(t *testing.T) {
+	db := database.GetDB()
+
+	// Clean tables prior to run
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	problemID := uuid.New()
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Problems" (id, title, statement, memory_limit, time_limit, tags, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, '{}', 'published', now(), now())
+	`, problemID, "Problem", "Statement", 256.0, 1.0)
+	if err != nil {
+		t.Fatalf("failed to insert problem: %v", err)
+	}
+
+	testcaseID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Testcases" (id, problem_id, label, serial, has_output, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, true, now(), now())
+	`, testcaseID, problemID, "Sample Case", 1)
+	if err != nil {
+		t.Fatalf("failed to insert testcase: %v", err)
+	}
+
+	userID := createTestUser(t, "judgevaluser", "judgeval@gmail.com")
+
+	submissionID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."Submissions" (id, problem_id, source_code, language, verdict, status, time_spent, average_memory_usage, created_at, author_id)
+		VALUES ($1, $2, $3, 'cpp', 'PENDING', 'Queued', NULL, NULL, now(), $4)
+	`, submissionID, problemID, "#include <iostream>\n", userID)
+	if err != nil {
+		t.Fatalf("failed to insert submission: %v", err)
+	}
+
+	r := gin.New()
+	judgeGroup := r.Group("/v1/judge")
+	judgeGroup.Use(v1_middlewares.RequireJudgeServer(testJudgeSecret))
+	{
+		judgeGroup.POST("/submissions/:id/testcases", V1JudgeSubmitTestcaseResultController)
+	}
+
+	// Submit negative TimeSpent
+	tcResultPayloadNegativeTime, _ := json.Marshal(SubmitTestcaseResultRequest{
+		TestcaseID:    testcaseID,
+		Verdict:       v1_models.VerdictAC,
+		CheckerOutput: "Ok",
+		TimeSpent:     -10, // negative
+		MemoryUsage:   128,
+		Serial:        1,
+	})
+
+	req, _ := http.NewRequest("POST", fmt.Sprintf("/v1/judge/submissions/%s/testcases", submissionID), bytes.NewBuffer(tcResultPayloadNegativeTime))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Judge-Server-Secret", testJudgeSecret)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for negative time_spent, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// Submit negative MemoryUsage
+	tcResultPayloadNegativeMemory, _ := json.Marshal(SubmitTestcaseResultRequest{
+		TestcaseID:    testcaseID,
+		Verdict:       v1_models.VerdictAC,
+		CheckerOutput: "Ok",
+		TimeSpent:     10,
+		MemoryUsage:   -128, // negative
+		Serial:        1,
+	})
+
+	req2, _ := http.NewRequest("POST", fmt.Sprintf("/v1/judge/submissions/%s/testcases", submissionID), bytes.NewBuffer(tcResultPayloadNegativeMemory))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("X-Judge-Server-Secret", testJudgeSecret)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for negative memory_usage, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+}
+

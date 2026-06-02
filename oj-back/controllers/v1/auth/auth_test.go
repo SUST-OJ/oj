@@ -13,6 +13,7 @@ import (
 	"sust-oj/back/testhelpers"
 	v1_middlewares "sust-oj/back/middlewares/v1"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -26,6 +27,11 @@ func TestMain(m *testing.M) {
 
 	// Clean database tables for testing
 	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."PasswordResets"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
@@ -245,6 +251,11 @@ func TestSigninAndSignoutAndStudentVerification(t *testing.T) {
 
 func TestStudentVerificationOTPNotBoundToUserVulnerability(t *testing.T) {
 	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
@@ -592,4 +603,84 @@ func TestSignupOTPBruteForceLockout(t *testing.T) {
 		t.Errorf("expected 400 Bad Request for correct OTP post-lockout, got %d. Body: %s", w.Code, w.Body.String())
 	}
 }
+
+func TestUsernameAlphanumericValidation(t *testing.T) {
+	r := gin.New()
+	r.POST("/signup", V1SignupController)
+
+	invalidUsernames := []string{
+		"user name", // space
+		"user!",     // exclamation
+		"<script>",  // injection
+		"user@123",  // special char
+	}
+
+	for _, username := range invalidUsernames {
+		signupPayload := SignupRequest{
+			Username: username,
+			Email:    "testval@gmail.com",
+			Password: "password123",
+			FullName: "Test Validation",
+			OTP:      "123456",
+		}
+		body, _ := json.Marshal(signupPayload)
+		req, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 Bad Request for username '%s', got %d. Body: %s", username, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestSignupTOCTOUConflict(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create a user directly
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+		VALUES ($1, 'student', 'Existing User', 'existinguser', $2, NULL, 'existing@gmail.com', true, now(), now())
+	`, uuid.New(), string(hashedPassword))
+	if err != nil {
+		t.Fatalf("failed to insert test user: %v", err)
+	}
+
+	r := gin.New()
+	r.POST("/signup/otp", V1RequestSignupOTPController)
+	r.POST("/signup", V1SignupController)
+
+	// Simulate collision directly on V1SignupController
+	verificationID := uuid.New()
+	_, err = db.Exec(`
+		INSERT INTO "sustoj"."EmailVerifications" (id, user_id, email, otp, purpose, expires_at, used, attempts, created_at)
+		VALUES ($1, NULL, 'existing@gmail.com', $2, $3, $4, false, 0, $5)
+	`, verificationID, hashOTP("123456"), "signup", time.Now().Add(1*time.Hour).UTC(), time.Now().UTC())
+	if err != nil {
+		t.Fatalf("failed to insert manual verification: %v", err)
+	}
+
+	// Sign up with duplicate email
+	signupPayload := SignupRequest{
+		Username: "differentuser",
+		Email:    "existing@gmail.com",
+		Password: "password123",
+		FullName: "Different User",
+		OTP:      "123456",
+	}
+	body, _ := json.Marshal(signupPayload)
+	req, _ := http.NewRequest("POST", "/signup", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict, got %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+
 

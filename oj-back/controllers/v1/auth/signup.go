@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -28,7 +29,7 @@ type SignupOTPRequest struct {
 
 // SignupRequest represents the payload for user registration.
 type SignupRequest struct {
-	Username string `json:"username" binding:"required,min=3,max=20"`
+	Username string `json:"username" binding:"required,min=3,max=20,alphanum"`
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=6"`
 	FullName string `json:"full_name" binding:"required,min=2,max=100"`
@@ -230,12 +231,28 @@ func V1SignupController(c *gin.Context) {
 		return
 	}
 
+	// Start transaction immediately for SELECT FOR UPDATE and signup queries (inside transaction to prevent TOCTOU races)
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin signup transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
 	// Check if username or email already exists
 	var count int
 	checkQuery := `SELECT COUNT(1) FROM "sustoj"."Users" WHERE username = $1 OR email = $2`
-	err := db.Get(&count, checkQuery, req.Username, req.Email)
+	err = tx.Get(&count, checkQuery, req.Username, req.Email)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to query user count for signup", "error", err, "username", req.Username, "email", req.Email)
+		slog.ErrorContext(c.Request.Context(), "failed to query user count for signup inside tx", "error", err, "username", req.Username, "email", req.Email)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -254,22 +271,6 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
-
-	// Start transaction immediately for SELECT FOR UPDATE and signup queries
-	tx, err := db.Beginx()
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to begin signup transaction", "error", err)
-		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "An unexpected error occurred. Please try again.",
-			},
-		})
-		return
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
  
 	// Verify if the signup OTP exists, matches, is unused, and is not expired (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.EmailVerification
@@ -371,6 +372,21 @@ func V1SignupController(c *gin.Context) {
 	_, err = tx.Exec(insertQuery, userID, userType, req.FullName, req.Username, string(hashedPassword), req.Email, verified, nowUTC)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert new user into DB during signup transaction", "error", err, "username", req.Username, "email", req.Email)
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			var errMsg string = "Username or Email already exists"
+			if pqErr.Constraint == "Users_username_key" {
+				errMsg = "Username already exists"
+			} else if pqErr.Constraint == "Users_email_key" {
+				errMsg = "Email already exists"
+			}
+			c.JSON(http.StatusConflict, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: errMsg,
+				},
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{

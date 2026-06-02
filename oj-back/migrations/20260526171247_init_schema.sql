@@ -16,8 +16,8 @@ CREATE TABLE "sustoj"."Users" (
                                   "student_email" varchar UNIQUE,
                                   "email" varchar NOT NULL UNIQUE,
                                   "verified" boolean NOT NULL DEFAULT false,
-                                  "created_at" timestamp NOT NULL DEFAULT now(),
-                                  "updated_at" timestamp NOT NULL DEFAULT now(),
+                                  "created_at" timestamptz NOT NULL DEFAULT now(),
+                                  "updated_at" timestamptz NOT NULL DEFAULT now(),
                                   PRIMARY KEY ("id")
 );
 
@@ -30,7 +30,7 @@ CREATE TABLE "sustoj"."Submissions" (
                                         "status" varchar,
                                         "time_spent" int,
                                         "average_memory_usage" int,
-                                        "created_at" timestamp NOT NULL DEFAULT now(),
+                                        "created_at" timestamptz NOT NULL DEFAULT now(),
                                         "author_id" uuid NOT NULL,
                                         PRIMARY KEY ("id")
 );
@@ -42,8 +42,8 @@ CREATE TABLE "sustoj"."Testcases" (
                                       "serial" int NOT NULL,
                                       "has_output" boolean NOT NULL DEFAULT false,
                                       "is_sample" boolean NOT NULL DEFAULT false,
-                                      "created_at" timestamp NOT NULL DEFAULT now(),
-                                      "updated_at" timestamp NOT NULL DEFAULT now(),
+                                      "created_at" timestamptz NOT NULL DEFAULT now(),
+                                      "updated_at" timestamptz NOT NULL DEFAULT now(),
                                       PRIMARY KEY ("id")
 );
 
@@ -88,10 +88,10 @@ CREATE TABLE "sustoj"."Problems" (
                                      "tags" text[] NOT NULL DEFAULT '{}',
                                      "checker_id" uuid,
                                      "status" "sustoj"."prob_status" NOT NULL,
-                                     "created_at" timestamp NOT NULL DEFAULT now(),
-                                     "updated_at" timestamp NOT NULL DEFAULT now(),
-                                     "submitted_at" timestamp,
-                                     "published_at" timestamp,
+                                     "created_at" timestamptz NOT NULL DEFAULT now(),
+                                     "updated_at" timestamptz NOT NULL DEFAULT now(),
+                                     "submitted_at" timestamptz,
+                                     "published_at" timestamptz,
                                      PRIMARY KEY ("id")
 );
 
@@ -118,10 +118,10 @@ CREATE TABLE "sustoj"."PasswordResets" (
                                            "id" uuid NOT NULL,
                                            "email" varchar NOT NULL,
                                            "otp" varchar NOT NULL,
-                                           "expires_at" timestamp NOT NULL,
+                                           "expires_at" timestamptz NOT NULL,
                                            "used" boolean NOT NULL DEFAULT false,
                                            "attempts" int NOT NULL DEFAULT 0,
-                                           "created_at" timestamp NOT NULL DEFAULT now(),
+                                           "created_at" timestamptz NOT NULL DEFAULT now(),
                                            PRIMARY KEY ("id")
 );
 
@@ -131,9 +131,9 @@ CREATE TABLE "sustoj"."Sessions" (
                                      "token" varchar NOT NULL UNIQUE,
                                      "user_agent" varchar,
                                      "ip_address" varchar,
-                                     "expires_at" timestamp NOT NULL,
-                                     "created_at" timestamp NOT NULL DEFAULT now(),
-                                     "last_active_at" timestamp NOT NULL DEFAULT now(),
+                                     "expires_at" timestamptz NOT NULL,
+                                     "created_at" timestamptz NOT NULL DEFAULT now(),
+                                     "last_active_at" timestamptz NOT NULL DEFAULT now(),
                                      PRIMARY KEY ("id")
 );
 
@@ -145,10 +145,10 @@ CREATE TABLE "sustoj"."EmailVerifications" (
                                                "email" varchar NOT NULL,
                                                "otp" varchar NOT NULL,
                                                "purpose" varchar NOT NULL,
-                                               "expires_at" timestamp NOT NULL,
+                                               "expires_at" timestamptz NOT NULL,
                                                "used" boolean NOT NULL DEFAULT false,
                                                "attempts" int NOT NULL DEFAULT 0,
-                                               "created_at" timestamp NOT NULL DEFAULT now(),
+                                               "created_at" timestamptz NOT NULL DEFAULT now(),
                                                PRIMARY KEY ("id")
 );
 
@@ -158,8 +158,8 @@ CREATE TABLE "sustoj"."ManualVerifications" (
                                                 "student_id" varchar NOT NULL,
                                                 "id_card_photo_url" varchar NOT NULL,
                                                 "status" varchar NOT NULL DEFAULT 'pending',
-                                                "created_at" timestamp NOT NULL DEFAULT now(),
-                                                "updated_at" timestamp NOT NULL DEFAULT now(),
+                                                "created_at" timestamptz NOT NULL DEFAULT now(),
+                                                "updated_at" timestamptz NOT NULL DEFAULT now(),
                                                 PRIMARY KEY ("id")
 );
 

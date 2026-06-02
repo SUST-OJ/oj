@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -206,11 +207,25 @@ func V1CreateUserController(c *gin.Context) {
 	}
 
 	db := database.GetDB()
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin admin create user transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
 
 	// Check if username or email is already taken
 	var count int
 	checkQuery := `SELECT COUNT(1) FROM "sustoj"."Users" WHERE username = $1 OR email = $2`
-	err := db.Get(&count, checkQuery, req.Username, req.Email)
+	err = tx.Get(&count, checkQuery, req.Username, req.Email)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to query user uniqueness for admin create", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -263,9 +278,24 @@ func V1CreateUserController(c *gin.Context) {
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
-	_, err = db.Exec(insertQuery, userID, req.Type, req.FullName, req.Username, string(hashedPassword), studentEmail, req.Email, verified, now, now)
+	_, err = tx.Exec(insertQuery, userID, req.Type, req.FullName, req.Username, string(hashedPassword), studentEmail, req.Email, verified, now, now)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert user created by admin into DB", "error", err)
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			var errMsg string = "Username or Email already exists"
+			if pqErr.Constraint == "Users_username_key" {
+				errMsg = "Username already exists"
+			} else if pqErr.Constraint == "Users_email_key" {
+				errMsg = "Email already exists"
+			}
+			c.JSON(http.StatusConflict, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: errMsg,
+				},
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -277,7 +307,28 @@ func V1CreateUserController(c *gin.Context) {
 
 	// Fetch newly created user
 	var createdUser v1_models.User
-	_ = db.Get(&createdUser, `SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at FROM "sustoj"."Users" WHERE id = $1`, userID)
+	err = tx.Get(&createdUser, `SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to fetch user details after create", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit create user transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
 
 	c.JSON(http.StatusCreated, v1_models.StatusResponse{
 		Success: true,
@@ -335,10 +386,34 @@ func V1UpdateUserController(c *gin.Context) {
 	}
 
 	db := database.GetDB()
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin admin update user transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
 
 	// Check if user exists
 	var count int
-	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
+	err = tx.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to check user existence in transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
 	if count == 0 {
 		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
 			Success: false,
@@ -352,7 +427,7 @@ func V1UpdateUserController(c *gin.Context) {
 	// Check if new email is already taken by another user
 	var emailCount int
 	checkEmailQuery := `SELECT COUNT(1) FROM "sustoj"."Users" WHERE email = $1 AND id != $2`
-	err = db.Get(&emailCount, checkEmailQuery, req.Email, userID)
+	err = tx.Get(&emailCount, checkEmailQuery, req.Email, userID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to query email uniqueness on admin update", "error", err, "userID", userID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -391,9 +466,24 @@ func V1UpdateUserController(c *gin.Context) {
 		SET full_name = $1, email = $2, student_email = $3, verified = $4, type = $5, updated_at = $6
 		WHERE id = $7
 	`
-	_, err = db.Exec(updateQuery, req.FullName, req.Email, studentEmail, verified, req.Type, now, userID)
+	_, err = tx.Exec(updateQuery, req.FullName, req.Email, studentEmail, verified, req.Type, now, userID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to update user details in DB by admin", "error", err, "userID", userID)
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			var errMsg string = "Email address is already in use"
+			if pqErr.Constraint == "Users_email_key" {
+				errMsg = "Email address is already in use"
+			} else if pqErr.Constraint == "Users_username_key" {
+				errMsg = "Username already exists"
+			}
+			c.JSON(http.StatusConflict, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: errMsg,
+				},
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -405,7 +495,28 @@ func V1UpdateUserController(c *gin.Context) {
 
 	// Fetch updated user
 	var updatedUser v1_models.User
-	_ = db.Get(&updatedUser, `SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at FROM "sustoj"."Users" WHERE id = $1`, userID)
+	err = tx.Get(&updatedUser, `SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to fetch updated user", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit update user transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
 
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,

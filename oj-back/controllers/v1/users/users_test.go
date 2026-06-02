@@ -41,6 +41,20 @@ func TestMain(m *testing.M) {
 }
 
 // Helpers
+func cleanDatabase(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."SubmissionTestcase"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Submissions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Testcases"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ProblemSetters"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Problems"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."ManualVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."PasswordResets"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users" WHERE id != 'de1e7ed0-0000-0000-0000-000000000000'`)
+}
+
 func createTestUser(t *testing.T, username, email, password string, role v1_models.UserType, verified bool) uuid.UUID {
 	db := database.GetDB()
 	userID := uuid.New()
@@ -166,8 +180,13 @@ func TestMeRoutes(t *testing.T) {
 	// 4. DELETE /me (Delete account)
 	r.DELETE("/me", v1_middlewares.RequireAuth(), V1DeleteMeController)
 
-	req4, _ := http.NewRequest("DELETE", "/me", nil)
+	deletePayload := DeleteMeRequest{
+		Password: "password123",
+	}
+	deleteBody, _ := json.Marshal(deletePayload)
+	req4, _ := http.NewRequest("DELETE", "/me", bytes.NewBuffer(deleteBody))
 	req4.Header.Set("Authorization", "Bearer "+session.Token)
+	req4.Header.Set("Content-Type", "application/json")
 	w4 := httptest.NewRecorder()
 	r.ServeHTTP(w4, req4)
 
@@ -631,8 +650,13 @@ func TestDeleteUserWithSubmissions(t *testing.T) {
 	r.DELETE("/me", v1_middlewares.RequireAuth(), V1DeleteMeController)
 
 	// 5. Delete user
-	req, _ := http.NewRequest("DELETE", "/me", nil)
+	deletePayload := DeleteMeRequest{
+		Password: "password123",
+	}
+	deleteBody, _ := json.Marshal(deletePayload)
+	req, _ := http.NewRequest("DELETE", "/me", bytes.NewBuffer(deleteBody))
 	req.Header.Set("Authorization", "Bearer "+session.Token)
+	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
@@ -740,5 +764,146 @@ func TestEmailChangeOTPNotBoundToUserVulnerability(t *testing.T) {
 		t.Errorf("expected 200 OK for User A confirming email change, got %d. Body: %s", w3.Code, w3.Body.String())
 	}
 }
+
+func TestDeleteMePasswordFailure(t *testing.T) {
+	cleanDatabase(t)
+
+	userID := createTestUser(t, "deletemefail_user", "deletemefail@gmail.com", "password123", v1_models.UserTypeStudent, true)
+	session, _ := services.CreateSession(userID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	r.DELETE("/me", v1_middlewares.RequireAuth(), V1DeleteMeController)
+
+	// Attempt deletion with wrong password
+	deletePayload := DeleteMeRequest{
+		Password: "wrongpassword",
+	}
+	deleteBody, _ := json.Marshal(deletePayload)
+	req, _ := http.NewRequest("DELETE", "/me", bytes.NewBuffer(deleteBody))
+	req.Header.Set("Authorization", "Bearer "+session.Token)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 Unauthorized for incorrect password, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	// Verify user still exists
+	db := database.GetDB()
+	var count int
+	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if count != 1 {
+		t.Errorf("expected user to still exist in database, count: %d", count)
+	}
+}
+
+func TestEmailChangeConflict(t *testing.T) {
+	cleanDatabase(t)
+
+	// Create user A and user B
+	userAID := createTestUser(t, "usera_conflict", "usera_conflict@gmail.com", "password123", v1_models.UserTypeStudent, true)
+	_ = createTestUser(t, "userb_conflict", "userb_conflict@gmail.com", "password123", v1_models.UserTypeStudent, true)
+
+	sessionA, _ := services.CreateSession(userAID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	r.POST("/me/email/otp", v1_middlewares.RequireAuth(), V1RequestEmailChangeOTPController)
+
+	// User A requests email change to User B's email: userb_conflict@gmail.com
+	otpReq, _ := json.Marshal(RequestEmailChangeOTPRequest{
+		Email:    "userb_conflict@gmail.com",
+		Password: "password123",
+	})
+	req1, _ := http.NewRequest("POST", "/me/email/otp", bytes.NewBuffer(otpReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for email change to an existing email on OTP request, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+}
+
+func TestAdminUniquenessConflicts(t *testing.T) {
+	cleanDatabase(t)
+
+	// Create an admin, user1 and user2
+	adminID := createTestUser(t, "adminuser_conflict", "admin@sustoj.org", "adminpassword", v1_models.UserTypeAdmin, true)
+	user1ID := createTestUser(t, "userone_conflict", "userone@gmail.com", "password123", v1_models.UserTypeStudent, true)
+	_ = createTestUser(t, "usertwo_conflict", "usertwo@gmail.com", "password123", v1_models.UserTypeStudent, true)
+
+	adminSession, _ := services.CreateSession(adminID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	adminGroup := r.Group("/users")
+	adminGroup.Use(v1_middlewares.RequireAuth())
+	adminGroup.Use(v1_middlewares.RequireRoles(v1_models.UserTypeAdmin))
+	{
+		adminGroup.POST("", V1CreateUserController)
+		adminGroup.PUT("/:id", V1UpdateUserController)
+	}
+
+	// 1. Admin Create with existing username
+	verifiedTrue := true
+	createUserPayload := AdminCreateUserRequest{
+		Username: "userone_conflict", // Existing
+		Email:    "newuser@gmail.com",
+		Password: "newpassword",
+		FullName: "New User",
+		Type:     v1_models.UserTypeStudent,
+		Verified: &verifiedTrue,
+	}
+	body, _ := json.Marshal(createUserPayload)
+	req1, _ := http.NewRequest("POST", "/users", bytes.NewBuffer(body))
+	req1.Header.Set("Authorization", "Bearer "+adminSession.Token)
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for admin create user with existing username, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// 2. Admin Create with existing email
+	createUserPayload2 := AdminCreateUserRequest{
+		Username: "newuser",
+		Email:    "userone@gmail.com", // Existing
+		Password: "newpassword",
+		FullName: "New User",
+		Type:     v1_models.UserTypeStudent,
+		Verified: &verifiedTrue,
+	}
+	body2, _ := json.Marshal(createUserPayload2)
+	req2, _ := http.NewRequest("POST", "/users", bytes.NewBuffer(body2))
+	req2.Header.Set("Authorization", "Bearer "+adminSession.Token)
+	req2.Header.Set("Content-Type", "application/json")
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for admin create user with existing email, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// 3. Admin Update with existing email of another user
+	updateUserPayload := AdminUpdateUserRequest{
+		Email:    "usertwo@gmail.com", // Existing under user2
+		FullName: "User One Updated",
+		Type:     v1_models.UserTypeStudent,
+		Verified: &verifiedTrue,
+	}
+	body3, _ := json.Marshal(updateUserPayload)
+	req3, _ := http.NewRequest("PUT", fmt.Sprintf("/users/%s", user1ID), bytes.NewBuffer(body3))
+	req3.Header.Set("Authorization", "Bearer "+adminSession.Token)
+	req3.Header.Set("Content-Type", "application/json")
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for admin update user to existing email, got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+}
+
 
 

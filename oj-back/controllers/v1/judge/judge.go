@@ -212,8 +212,8 @@ type SubmitTestcaseResultRequest struct {
 	TestcaseID    uuid.UUID             `json:"testcase_id" binding:"required"`
 	Verdict       v1_models.VerdictType `json:"verdict" binding:"required"`
 	CheckerOutput string                `json:"checker_output"`
-	TimeSpent     int                   `json:"time_spent"`
-	MemoryUsage   int                   `json:"memory_usage"`
+	TimeSpent     int                   `json:"time_spent" binding:"min=0"`
+	MemoryUsage   int                   `json:"memory_usage" binding:"min=0"`
 	Serial        int                   `json:"serial" binding:"required"`
 }
 

@@ -28,9 +28,10 @@ type Config struct {
 	SMTPUsername      string `env:"SMTP_USERNAME" envDefault:""`
 	SMTPPassword      string `env:"SMTP_PASSWORD" envDefault:""`
 	SMTPSender        string `env:"SMTP_SENDER" envDefault:"noreply@sustoj.org"`
-	JudgeServerSecret   string `env:"JUDGE_SERVER_SECRET"`
-	MaxTestcaseFileSize int64  `env:"MAX_TESTCASE_FILE_SIZE" envDefault:"10485760"`
-	RedisAddr           string `env:"REDIS_ADDR" envDefault:"localhost:6379"`
+	JudgeServerSecret   string   `env:"JUDGE_SERVER_SECRET"`
+	MaxTestcaseFileSize int64    `env:"MAX_TESTCASE_FILE_SIZE" envDefault:"10485760"`
+	RedisAddr           string   `env:"REDIS_ADDR" envDefault:"localhost:6379"`
+	TrustedProxies      []string `env:"TRUSTED_PROXIES" envSeparator:","`
 }
 
 func GetConfig() *Config {

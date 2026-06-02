@@ -35,6 +35,31 @@ func init() {
 	}
 }
 
+// CountingReader wraps an io.ReadCloser to limit and count the total bytes read,
+// actively preventing Zip Bomb vulnerabilities during extraction.
+type CountingReader struct {
+	rc        io.ReadCloser
+	readBytes int64
+	maxBytes  int64
+}
+
+func NewCountingReader(rc io.ReadCloser, maxBytes int64) *CountingReader {
+	return &CountingReader{rc: rc, maxBytes: maxBytes}
+}
+
+func (cr *CountingReader) Read(p []byte) (n int, err error) {
+	n, err = cr.rc.Read(p)
+	cr.readBytes += int64(n)
+	if cr.readBytes > cr.maxBytes {
+		return n, fmt.Errorf("file size limit exceeded: file is larger than the maximum allowed limit of %d bytes", cr.maxBytes)
+	}
+	return n, err
+}
+
+func (cr *CountingReader) Close() error {
+	return cr.rc.Close()
+}
+
 // SortTestcasesRequest represents the payload to sort testcases.
 type SortTestcasesRequest struct {
 	TestcaseIDs []uuid.UUID `json:"testcase_ids" binding:"required"`
@@ -406,7 +431,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		serial := i + 1
 
 		// 1. Read input file
-		inReader, err := g.Input.Open()
+		rawInReader, err := g.Input.Open()
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "failed to open zip file input reader", "error", err, "file", g.Input.Name)
 			c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -417,6 +442,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 			})
 			return
 		}
+		inReader := NewCountingReader(rawInReader, MaxTestcaseFileSize)
 
 		// Read first 512 bytes to detect content type
 		inBuf := make([]byte, 512)
@@ -467,7 +493,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 		hasOutput := false
 		if g.Output != nil {
 			// 2. Read output file (optional)
-			outReader, err := g.Output.Open()
+			rawOutReader, err := g.Output.Open()
 			if err != nil {
 				slog.ErrorContext(c.Request.Context(), "failed to open zip file output reader", "error", err, "file", g.Output.Name)
 				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -478,6 +504,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 				})
 				return
 			}
+			outReader := NewCountingReader(rawOutReader, MaxTestcaseFileSize)
 
 			// Read first 512 bytes to detect content type
 			outBuf := make([]byte, 512)
