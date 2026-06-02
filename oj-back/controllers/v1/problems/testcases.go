@@ -450,7 +450,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 
 		// Upload input file
 		inKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID.String(), testcaseID.String())
-		_, err = services.UploadFile(c.Request.Context(), inKey, fullInReader, "text/plain")
+		_, err = services.UploadFile(c.Request.Context(), inKey, fullInReader, "text/plain", MaxTestcaseFileSize)
 		inReader.Close()
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "failed to upload input file to S3", "error", err, "key", inKey)
@@ -511,7 +511,7 @@ func V1BulkUploadTestcasesController(c *gin.Context) {
 
 			// Upload output file
 			outKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID.String(), testcaseID.String())
-			_, err = services.UploadFile(c.Request.Context(), outKey, fullOutReader, "text/plain")
+			_, err = services.UploadFile(c.Request.Context(), outKey, fullOutReader, "text/plain", MaxTestcaseFileSize)
 			outReader.Close()
 			if err != nil {
 				slog.ErrorContext(c.Request.Context(), "failed to upload output file to S3", "error", err, "key", outKey)

@@ -184,7 +184,7 @@ func V1SubmitManualVerificationController(c *gin.Context) {
 	// Upload to S3
 	verificationID := uuid.New()
 	s3Key := fmt.Sprintf("manual-verifications/%s/%s-%s", user.ID.String(), verificationID.String(), file.Filename)
-	photoURL, err := services.UploadFile(c.Request.Context(), s3Key, src, contentType)
+	photoURL, err := services.UploadFile(c.Request.Context(), s3Key, src, contentType, 5*1024*1024)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to upload photo to S3", "error", err, "userID", user.ID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{

@@ -643,7 +643,7 @@ func TestOrphanedS3CleanupWorker(t *testing.T) {
 	fakeTestcaseID := uuid.New()
 	fakeProblemID := uuid.New()
 	s3Key := fmt.Sprintf("testcases/%s/%s/input.txt", fakeProblemID.String(), fakeTestcaseID.String())
-	_, err := services.UploadFile(context.Background(), s3Key, strings.NewReader("fake content"), "text/plain")
+	_, err := services.UploadFile(context.Background(), s3Key, strings.NewReader("fake content"), "text/plain", 0)
 	if err != nil {
 		t.Fatalf("failed to upload S3 file: %v", err)
 	}
@@ -810,10 +810,10 @@ func TestGetTestcaseFileSecurityForPublishedProblems(t *testing.T) {
 	hiddenInKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID, hiddenID)
 	hiddenOutKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID, hiddenID)
 
-	_, _ = services.UploadFile(context.Background(), sampleInKey, strings.NewReader("sample in"), "text/plain")
-	_, _ = services.UploadFile(context.Background(), sampleOutKey, strings.NewReader("sample out"), "text/plain")
-	_, _ = services.UploadFile(context.Background(), hiddenInKey, strings.NewReader("hidden in"), "text/plain")
-	_, _ = services.UploadFile(context.Background(), hiddenOutKey, strings.NewReader("hidden out"), "text/plain")
+	_, _ = services.UploadFile(context.Background(), sampleInKey, strings.NewReader("sample in"), "text/plain", 0)
+	_, _ = services.UploadFile(context.Background(), sampleOutKey, strings.NewReader("sample out"), "text/plain", 0)
+	_, _ = services.UploadFile(context.Background(), hiddenInKey, strings.NewReader("hidden in"), "text/plain", 0)
+	_, _ = services.UploadFile(context.Background(), hiddenOutKey, strings.NewReader("hidden out"), "text/plain", 0)
 
 	// 1. Student downloads sample testcase (succeeds 200 OK)
 	req1, _ := http.NewRequest("GET", fmt.Sprintf("/problems/%s/testcases/%s/file/output", problemID, sampleID), nil)

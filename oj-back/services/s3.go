@@ -80,16 +80,26 @@ func InitS3(endpoint, region, accessKey, secretKey, bName string) error {
 }
 
 // UploadFile uploads a file to the S3 bucket and returns its public URL.
-// The reader is fully buffered into memory first so PutObject receives a
-// seekable body, which is required when the endpoint uses plain HTTP (no TLS).
-func UploadFile(ctx context.Context, key string, fileReader io.Reader, contentType string) (string, error) {
-	if s3Client == nil {
-		return "", errors.New("s3 client is not initialized")
+// The reader is buffered into memory up to maxSize + 1 bytes first so PutObject
+// receives a seekable body, preventing memory exhaustion (OOM/Zip Bomb) attacks.
+// If maxSize <= 0, no limit is enforced.
+func UploadFile(ctx context.Context, key string, fileReader io.Reader, contentType string, maxSize int64) (string, error) {
+	var reader io.Reader = fileReader
+	if maxSize > 0 {
+		reader = io.LimitReader(fileReader, maxSize+1)
 	}
 
-	buf, err := io.ReadAll(fileReader)
+	buf, err := io.ReadAll(reader)
 	if err != nil {
 		return "", fmt.Errorf("failed to buffer upload body: %w", err)
+	}
+
+	if maxSize > 0 && int64(len(buf)) > maxSize {
+		return "", fmt.Errorf("file size exceeds the maximum allowed limit of %d bytes", maxSize)
+	}
+
+	if s3Client == nil {
+		return "", errors.New("s3 client is not initialized")
 	}
 
 	_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{

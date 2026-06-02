@@ -96,11 +96,11 @@ func TestJudgeFlow(t *testing.T) {
 	inputKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID.String(), testcaseID.String())
 	outputKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID.String(), testcaseID.String())
 	
-	_, err = services.UploadFile(context.Background(), inputKey, strings.NewReader("10 20\n"), "text/plain")
+	_, err = services.UploadFile(context.Background(), inputKey, strings.NewReader("10 20\n"), "text/plain", 0)
 	if err != nil {
 		t.Fatalf("failed to upload input file to S3: %v", err)
 	}
-	_, err = services.UploadFile(context.Background(), outputKey, strings.NewReader("30\n"), "text/plain")
+	_, err = services.UploadFile(context.Background(), outputKey, strings.NewReader("30\n"), "text/plain", 0)
 	if err != nil {
 		t.Fatalf("failed to upload output file to S3: %v", err)
 	}
