@@ -415,21 +415,35 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		return
 	}
 
-	// Validate OTP
+	// Start transaction immediately for SELECT FOR UPDATE and update queries
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin email change transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+ 
+	// Validate OTP (using FOR UPDATE to prevent TOCTOU race condition)
 	newEmailLower := strings.ToLower(req.Email)
 	nowUTC := time.Now().UTC()
 	var otpRecord v1_models.EmailVerification
-	err := db.Get(&otpRecord, `
+	err = tx.Get(&otpRecord, `
 		SELECT id, email, otp, purpose, expires_at, used, attempts, created_at
 		FROM "sustoj"."EmailVerifications"
 		WHERE email = $1 AND purpose = 'email_change' AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
-		LIMIT 1`,
+		LIMIT 1
+		FOR UPDATE`,
 		newEmailLower, nowUTC,
 	)
-
+ 
 	if err == nil && otpRecord.Attempts >= 5 {
-		_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+		_ = tx.Commit()
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -438,7 +452,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Secure constant-time comparison
 	var dbOTP string
 	if err == nil {
@@ -447,14 +461,15 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		// Use dummy OTP if no active OTP was found
 		dbOTP = "xxxxxx"
 	}
-
+ 
 	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
-
+ 
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
 			if newAttempts >= 5 {
-				_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_ = tx.Commit()
 				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 					Success: false,
 					Error: &v1_models.ApiError{
@@ -463,9 +478,10 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 				})
 				return
 			}
-			_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_ = tx.Commit()
 		}
-
+ 
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired email change OTP", "email", newEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -481,19 +497,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
-
-	// Apply email change and mark OTP used in a transaction
-	tx, err := db.Beginx()
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to begin email change transaction", "error", err)
-		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-			Success: false,
-			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
-		})
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-
+ 
 	_, err = tx.Exec(
 		`UPDATE "sustoj"."Users" SET email = $1, updated_at = $2 WHERE id = $3`,
 		newEmailLower, nowUTC, currentUser.ID,
@@ -506,7 +510,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	_, err = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to invalidate email change OTP", "error", err)
@@ -516,7 +520,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	if err = tx.Commit(); err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to commit email change transaction", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{

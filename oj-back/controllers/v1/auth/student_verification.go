@@ -233,8 +233,23 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 
 	studentEmailLower := strings.ToLower(req.StudentEmail)
 	db := database.GetDB()
-
-	// Verify if the OTP exists, matches, is unused, is not expired, and belongs to 'student_verification' purpose
+	// Start database transaction immediately for SELECT FOR UPDATE and update queries
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin student verification transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+ 
+	// Verify if the OTP exists, matches, is unused, is not expired, and belongs to 'student_verification' purpose (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.EmailVerification
 	nowUTC := time.Now().UTC()
 	otpQuery := `
@@ -243,11 +258,13 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		WHERE email = $1 AND purpose = 'student_verification' AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
+		FOR UPDATE
 	`
-	err := db.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC)
-
+	err = tx.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC)
+ 
 	if err == nil && otpRecord.Attempts >= 5 {
-		_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
+		_ = tx.Commit()
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -256,7 +273,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Secure constant-time comparison
 	var dbOTP string
 	if err == nil {
@@ -265,14 +282,15 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		// Use dummy OTP if no active OTP was found
 		dbOTP = "xxxxxx"
 	}
-
+ 
 	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
-
+ 
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
 			if newAttempts >= 5 {
-				_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_ = tx.Commit()
 				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 					Success: false,
 					Error: &v1_models.ApiError{
@@ -281,9 +299,10 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 				})
 				return
 			}
-			_, _ = db.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_ = tx.Commit()
 		}
-
+ 
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired student verification OTP submission attempt", "email", studentEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -303,23 +322,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
-
-	// Start a database transaction to update user status and link email
-	tx, err := db.Beginx()
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to begin student verification transaction", "error", err)
-		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "An unexpected error occurred. Please try again.",
-			},
-		})
-		return
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
+ 
 	// 1. Update user
 	updateUserQuery := `
 		UPDATE "sustoj"."Users"
@@ -337,7 +340,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// 2. Invalidate OTP
 	updateOTPQuery := `UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`
 	_, err = tx.Exec(updateOTPQuery, otpRecord.ID)
@@ -351,7 +354,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Commit Transaction
 	err = tx.Commit()
 	if err != nil {

@@ -192,8 +192,24 @@ func V1ResetPasswordController(c *gin.Context) {
 	}
 
 	db := database.GetDB()
-
-	// Verify if the OTP exists, matches, is unused, and is not expired
+ 
+	// Start a database transaction immediately to handle SELECT FOR UPDATE
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin password reset transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+ 
+	// Verify if the OTP exists, matches, is unused, and is not expired (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.PasswordReset
 	nowUTC := time.Now().UTC()
 	otpQuery := `
@@ -202,11 +218,13 @@ func V1ResetPasswordController(c *gin.Context) {
 		WHERE email = $1 AND used = false AND expires_at > $2
 		ORDER BY created_at DESC
 		LIMIT 1
+		FOR UPDATE
 	`
-	err := db.Get(&otpRecord, otpQuery, req.Email, nowUTC)
-
+	err = tx.Get(&otpRecord, otpQuery, req.Email, nowUTC)
+ 
 	if err == nil && otpRecord.Attempts >= 5 {
-		_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`, otpRecord.ID)
+		_, _ = tx.Exec(`UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`, otpRecord.ID)
+		_ = tx.Commit()
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -215,7 +233,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Secure constant-time comparison
 	var dbOTP string
 	if err == nil {
@@ -224,14 +242,15 @@ func V1ResetPasswordController(c *gin.Context) {
 		// Use dummy OTP if no active OTP was found
 		dbOTP = "xxxxxx"
 	}
-
+ 
 	otpMatches := subtle.ConstantTimeCompare([]byte(req.OTP), []byte(dbOTP)) == 1
-
+ 
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
 			if newAttempts >= 5 {
-				_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_, _ = tx.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1, used = true WHERE id = $2`, newAttempts, otpRecord.ID)
+				_ = tx.Commit()
 				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 					Success: false,
 					Error: &v1_models.ApiError{
@@ -240,9 +259,10 @@ func V1ResetPasswordController(c *gin.Context) {
 				})
 				return
 			}
-			_, _ = db.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_, _ = tx.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
+			_ = tx.Commit()
 		}
-
+ 
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired OTP submission attempt", "email", req.Email)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -262,12 +282,21 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Fetch user ID to revoke active sessions
 	var userID uuid.UUID
 	userQuery := `SELECT id FROM "sustoj"."Users" WHERE email = $1`
-	err = db.Get(&userID, userQuery, req.Email)
+	err = tx.Get(&userID, userQuery, req.Email)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "User not found",
+				},
+			})
+			return
+		}
 		slog.ErrorContext(c.Request.Context(), "failed to query user ID for password reset", "error", err, "email", req.Email)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
@@ -277,7 +306,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Hash the new password using bcrypt
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -290,23 +319,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
-	// Start a database transaction to update password, invalidate OTP, and revoke sessions
-	tx, err := db.Beginx()
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to begin password reset transaction", "error", err)
-		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "An unexpected error occurred. Please try again.",
-			},
-		})
-		return
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
+ 
 	// 1. Update user password
 	updateUserQuery := `UPDATE "sustoj"."Users" SET password = $1, updated_at = $2 WHERE id = $3`
 	_, err = tx.Exec(updateUserQuery, string(hashedPassword), nowUTC, userID)
@@ -320,7 +333,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// 2. Invalidate OTP
 	updateOTPQuery := `UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`
 	_, err = tx.Exec(updateOTPQuery, otpRecord.ID)
@@ -334,7 +347,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// Commit Transaction
 	err = tx.Commit()
 	if err != nil {
@@ -347,13 +360,13 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
-
+ 
 	// 3. Revoke all active sessions for this user remotely (force re-login everywhere)
 	err = services.RevokeAllUserSessions(userID)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "failed to revoke active sessions after password reset", "error", err, "userID", userID)
 	}
-
+ 
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data:    "Password reset successfully",
