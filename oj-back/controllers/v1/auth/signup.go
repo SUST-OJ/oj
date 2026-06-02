@@ -19,7 +19,6 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // SignupOTPRequest represents the payload to request a signup OTP.
@@ -347,10 +346,10 @@ func V1SignupController(c *gin.Context) {
 		return
 	}
  
-	// Hash the password using bcrypt
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	// Hash the password using Argon2id
+	hashedPassword, err := services.HashPassword(req.Password)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to generate bcrypt password hash", "error", err)
+		slog.ErrorContext(c.Request.Context(), "failed to generate Argon2id password hash", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -369,7 +368,7 @@ func V1SignupController(c *gin.Context) {
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $8)
 	`
-	_, err = tx.Exec(insertQuery, userID, userType, req.FullName, req.Username, string(hashedPassword), req.Email, verified, nowUTC)
+	_, err = tx.Exec(insertQuery, userID, userType, req.FullName, req.Username, hashedPassword, req.Email, verified, nowUTC)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert new user into DB during signup transaction", "error", err, "username", req.Username, "email", req.Email)
 		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {

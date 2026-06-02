@@ -17,7 +17,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/time/rate"
 )
 
@@ -52,13 +51,13 @@ func cleanDatabase(t *testing.T) {
 func createTestUser(t *testing.T, username, email string, role v1_models.UserType) uuid.UUID {
 	db := database.GetDB()
 	userID := uuid.New()
-	hashed, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	hashed, _ := services.HashPassword("password123")
 
 	query := `
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, NULL, $6, true, now(), now())
 	`
-	_, err := db.Exec(query, userID, role, "Test User "+username, username, string(hashed), email)
+	_, err := db.Exec(query, userID, role, "Test User "+username, username, hashed, email)
 	if err != nil {
 		t.Fatalf("failed to create test user %s: %v", username, err)
 	}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // SigninRequest represents the payload for user login.
@@ -92,8 +91,8 @@ func V1SigninController(c *gin.Context) {
 		return
 	}
 
-	// Verify the password bcrypt hash
-	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password))
+	// Verify the password hash using Argon2id
+	err = services.CompareHashAndPassword(user.Password, req.Password)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "signin failed: incorrect password", "usernameOrEmail", req.UsernameOrEmail, "userID", user.ID)
 		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{

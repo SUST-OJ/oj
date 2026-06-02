@@ -17,7 +17,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // RequestOTPRequest represents the payload to request a password reset OTP.
@@ -306,10 +305,10 @@ func V1ResetPasswordController(c *gin.Context) {
 		return
 	}
  
-	// Hash the new password using bcrypt
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	// Hash the new password using Argon2id
+	hashedPassword, err := services.HashPassword(req.Password)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to hash new password", "error", err)
+		slog.ErrorContext(c.Request.Context(), "failed to hash new password with Argon2id", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -321,7 +320,7 @@ func V1ResetPasswordController(c *gin.Context) {
  
 	// 1. Update user password
 	updateUserQuery := `UPDATE "sustoj"."Users" SET password = $1, updated_at = $2 WHERE id = $3`
-	_, err = tx.Exec(updateUserQuery, string(hashedPassword), nowUTC, userID)
+	_, err = tx.Exec(updateUserQuery, hashedPassword, nowUTC, userID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to update user password in transaction", "error", err, "userID", userID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{

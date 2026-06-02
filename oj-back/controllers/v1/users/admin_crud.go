@@ -16,7 +16,6 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // AdminCreateUserRequest represents the payload for an admin to create a user.
@@ -247,10 +246,10 @@ func V1CreateUserController(c *gin.Context) {
 		return
 	}
 
-	// Hash password using bcrypt
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	// Hash password using Argon2id
+	hashedPassword, err := services.HashPassword(req.Password)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to hash password for admin create", "error", err)
+		slog.ErrorContext(c.Request.Context(), "failed to hash password with Argon2id for admin create", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -278,7 +277,7 @@ func V1CreateUserController(c *gin.Context) {
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
-	_, err = tx.Exec(insertQuery, userID, req.Type, req.FullName, req.Username, string(hashedPassword), studentEmail, req.Email, verified, now, now)
+	_, err = tx.Exec(insertQuery, userID, req.Type, req.FullName, req.Username, hashedPassword, studentEmail, req.Email, verified, now, now)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert user created by admin into DB", "error", err)
 		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {

@@ -20,7 +20,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 
@@ -58,7 +57,7 @@ func cleanDatabase(t *testing.T) {
 func createTestUser(t *testing.T, username, email, password string, role v1_models.UserType, verified bool) uuid.UUID {
 	db := database.GetDB()
 	userID := uuid.New()
-	hashed, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, _ := services.HashPassword(password)
 
 	var studentEmail *string
 	if strings.HasSuffix(strings.ToLower(email), "@student.sust.edu") {
@@ -70,7 +69,7 @@ func createTestUser(t *testing.T, username, email, password string, role v1_mode
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())
 	`
-	_, err := db.Exec(query, userID, role, "Test User "+username, username, string(hashed), studentEmail, email, verified)
+	_, err := db.Exec(query, userID, role, "Test User "+username, username, hashed, studentEmail, email, verified)
 	if err != nil {
 		t.Fatalf("failed to insert test user: %v", err)
 	}
@@ -692,14 +691,14 @@ func TestEmailChangeOTPNotBoundToUserVulnerability(t *testing.T) {
 	// 1. Create two users
 	userAID := uuid.New()
 	userBID := uuid.New()
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	hashedPassword, _ := services.HashPassword("password123")
 	
 	_, err := db.Exec(`
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, email, verified, created_at, updated_at)
 		VALUES 
 		($1, 'student', 'User A', 'usera', $3, 'usera@gmail.com', true, now(), now()),
 		($2, 'student', 'User B', 'userb', $3, 'userb@gmail.com', true, now(), now())
-	`, userAID, userBID, string(hashedPassword))
+	`, userAID, userBID, hashedPassword)
 	if err != nil {
 		t.Fatalf("failed to insert test users: %v", err)
 	}

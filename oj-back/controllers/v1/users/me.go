@@ -19,7 +19,6 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // UpdateMeRequest represents the payload to update self profile (name only).
@@ -249,7 +248,7 @@ func V1RequestEmailChangeOTPController(c *gin.Context) {
 	}
 
 	// Verify current password
-	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+	if err := services.CompareHashAndPassword(currentUser.Password, req.Password); err != nil {
 		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "Incorrect password"},
@@ -386,7 +385,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	}
 
 	// Verify current password
-	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+	if err := services.CompareHashAndPassword(currentUser.Password, req.Password); err != nil {
 		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "Incorrect password"},
@@ -606,7 +605,7 @@ func V1DeleteMeController(c *gin.Context) {
 	}
 
 	// Verify password
-	if err := bcrypt.CompareHashAndPassword([]byte(currentUser.Password), []byte(req.Password)); err != nil {
+	if err := services.CompareHashAndPassword(currentUser.Password, req.Password); err != nil {
 		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "Incorrect password"},

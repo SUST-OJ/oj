@@ -17,7 +17,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Setup test environment
@@ -268,14 +267,14 @@ func TestStudentVerificationOTPNotBoundToUserVulnerability(t *testing.T) {
 
 	userAID := uuid.New()
 	userBID := uuid.New()
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	hashedPassword, _ := services.HashPassword("password123")
 	
 	_, err := db.Exec(`
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, email, verified, created_at, updated_at)
 		VALUES 
 		($1, 'student', 'User A', 'usera', $3, 'usera@gmail.com', false, now(), now()),
 		($2, 'student', 'User B', 'userb', $3, 'userb@gmail.com', false, now(), now())
-	`, userAID, userBID, string(hashedPassword))
+	`, userAID, userBID, hashedPassword)
 	if err != nil {
 		t.Fatalf("failed to insert test users: %v", err)
 	}
@@ -439,11 +438,11 @@ func TestPasswordResetOTPBruteForceLockout(t *testing.T) {
 
 	// 1. Create a user
 	userID := uuid.New()
-	hashed, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	hashed, _ := services.HashPassword("password123")
 	_, err := db.Exec(`
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, 'student', 'Test User', 'bfreset', $2, NULL, 'bfreset@gmail.com', true, now(), now())
-	`, userID, string(hashed))
+	`, userID, hashed)
 	if err != nil {
 		t.Fatalf("failed to insert user: %v", err)
 	}
@@ -641,11 +640,11 @@ func TestSignupTOCTOUConflict(t *testing.T) {
 	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
 
 	// Create a user directly
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	hashedPassword, _ := services.HashPassword("password123")
 	_, err := db.Exec(`
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 		VALUES ($1, 'student', 'Existing User', 'existinguser', $2, NULL, 'existing@gmail.com', true, now(), now())
-	`, uuid.New(), string(hashedPassword))
+	`, uuid.New(), hashedPassword)
 	if err != nil {
 		t.Fatalf("failed to insert test user: %v", err)
 	}
