@@ -293,9 +293,9 @@ func V1RequestEmailChangeOTPController(c *gin.Context) {
 
 	hashedOTP := hashOTP(otp)
 	_, err = db.Exec(
-		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
-		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		id, strings.ToLower(req.Email), hashedOTP, expiresAt, createdAt,
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at, user_id)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5, $6)`,
+		id, strings.ToLower(req.Email), hashedOTP, expiresAt, createdAt, currentUser.ID,
 	)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to store email change OTP", "error", err)
@@ -430,13 +430,13 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	nowUTC := time.Now().UTC()
 	var otpRecord v1_models.EmailVerification
 	err = tx.Get(&otpRecord, `
-		SELECT id, email, otp, purpose, expires_at, used, attempts, created_at
+		SELECT id, user_id, email, otp, purpose, expires_at, used, attempts, created_at
 		FROM "sustoj"."EmailVerifications"
-		WHERE email = $1 AND purpose = 'email_change' AND used = false AND expires_at > $2
+		WHERE email = $1 AND purpose = 'email_change' AND used = false AND expires_at > $2 AND user_id = $3
 		ORDER BY created_at DESC
 		LIMIT 1
 		FOR UPDATE`,
-		newEmailLower, nowUTC,
+		newEmailLower, nowUTC, currentUser.ID,
 	)
  
 	if err == nil && otpRecord.Attempts >= 5 {

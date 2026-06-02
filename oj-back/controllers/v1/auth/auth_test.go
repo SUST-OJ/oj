@@ -11,6 +11,7 @@ import (
 	v1_models "sust-oj/back/models/v1"
 	"sust-oj/back/services"
 	"sust-oj/back/testhelpers"
+	v1_middlewares "sust-oj/back/middlewares/v1"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -239,6 +240,84 @@ func TestSigninAndSignoutAndStudentVerification(t *testing.T) {
 	}
 	if user.StudentEmail == nil || *user.StudentEmail != "myemail@student.sust.edu" {
 		t.Errorf("expected student email to be myemail@student.sust.edu, got %v", user.StudentEmail)
+	}
+}
+
+func TestStudentVerificationOTPNotBoundToUserVulnerability(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Set up Router with auth middleware
+	r := gin.New()
+	authGroup := r.Group("", v1_middlewares.RequireAuth())
+	authGroup.POST("/verify-student/otp", V1RequestStudentVerificationOTPController)
+	authGroup.POST("/verify-student/verify", V1VerifyStudentEmailController)
+
+	userAID := uuid.New()
+	userBID := uuid.New()
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, email, verified, created_at, updated_at)
+		VALUES 
+		($1, 'student', 'User A', 'usera', $3, 'usera@gmail.com', false, now(), now()),
+		($2, 'student', 'User B', 'userb', $3, 'userb@gmail.com', false, now(), now())
+	`, userAID, userBID, string(hashedPassword))
+	if err != nil {
+		t.Fatalf("failed to insert test users: %v", err)
+	}
+
+	// Create sessions
+	sessionA, _ := services.CreateSession(userAID, "DeviceA", "127.0.0.1")
+	sessionB, _ := services.CreateSession(userBID, "DeviceB", "127.0.0.2")
+
+	// 2. User A requests student verification OTP
+	otpReq, _ := json.Marshal(RequestStudentOTPRequest{
+		StudentEmail: "usera@student.sust.edu",
+	})
+	req1, _ := http.NewRequest("POST", "/verify-student/otp", bytes.NewBuffer(otpReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// Get raw OTP from mock email service
+	rawOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("usera@student.sust.edu", "student_verification")
+	if rawOTP == "" {
+		t.Fatalf("failed to get OTP from mock email service")
+	}
+
+	// 3. User B tries to verify User A's student email using User A's OTP
+	verifyReq, _ := json.Marshal(VerifyStudentOTPRequest{
+		StudentEmail: "usera@student.sust.edu",
+		OTP:          rawOTP,
+	})
+	req2, _ := http.NewRequest("POST", "/verify-student/verify", bytes.NewBuffer(verifyReq))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Authorization", "Bearer "+sessionB.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	// User B's verification must fail (should return 400 Bad Request)
+	if w2.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for User B verifying User A's OTP, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// 4. User A verifies their own student email using the same OTP (should succeed)
+	req3, _ := http.NewRequest("POST", "/verify-student/verify", bytes.NewBuffer(verifyReq))
+	req3.Header.Set("Content-Type", "application/json")
+	req3.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for User A verifying their own OTP, got %d. Body: %s", w3.Code, w3.Body.String())
 	}
 }
 

@@ -450,9 +450,9 @@ func TestConfirmEmailChangeRevokesOtherSessions(t *testing.T) {
 	createdAt := time.Now().UTC()
 
 	_, err = db.Exec(
-		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
-		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt,
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at, user_id)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5, $6)`,
+		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt, userID,
 	)
 	if err != nil {
 		t.Fatalf("failed to insert mock email verification: %v", err)
@@ -537,9 +537,9 @@ func TestConfirmEmailChangeKeepsOtherSessions(t *testing.T) {
 	createdAt := time.Now().UTC()
 
 	_, err = db.Exec(
-		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
-		 VALUES ($1, $2, $3, 'email_change', $4, false, $5)`,
-		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt,
+		`INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at, user_id)
+		 VALUES ($1, $2, $3, 'email_change', $4, false, $5, $6)`,
+		verificationID, strings.ToLower(newEmail), hashOTP(otp), expiresAt, createdAt, userID,
 	)
 	if err != nil {
 		t.Fatalf("failed to insert mock email verification: %v", err)
@@ -656,6 +656,88 @@ func TestDeleteUserWithSubmissions(t *testing.T) {
 	expectedGhostID, _ := uuid.Parse("de1e7ed0-0000-0000-0000-000000000000")
 	if authorID != expectedGhostID {
 		t.Errorf("expected submission author_id to be %v, got %v", expectedGhostID, authorID)
+	}
+}
+
+func TestEmailChangeOTPNotBoundToUserVulnerability(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."EmailVerifications"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// 1. Create two users
+	userAID := uuid.New()
+	userBID := uuid.New()
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, email, verified, created_at, updated_at)
+		VALUES 
+		($1, 'student', 'User A', 'usera', $3, 'usera@gmail.com', true, now(), now()),
+		($2, 'student', 'User B', 'userb', $3, 'userb@gmail.com', true, now(), now())
+	`, userAID, userBID, string(hashedPassword))
+	if err != nil {
+		t.Fatalf("failed to insert test users: %v", err)
+	}
+
+	// Create sessions
+	sessionA, _ := services.CreateSession(userAID, "DeviceA", "127.0.0.1")
+	sessionB, _ := services.CreateSession(userBID, "DeviceB", "127.0.0.2")
+
+	// 2. User A requests email change OTP to newemail@gmail.com
+	r := gin.New()
+	r.POST("/me/email/otp", v1_middlewares.RequireAuth(), V1RequestEmailChangeOTPController)
+	r.PUT("/me/email", v1_middlewares.RequireAuth(), V1ConfirmEmailChangeController)
+
+	otpReq, _ := json.Marshal(RequestEmailChangeOTPRequest{
+		Email:    "newemail@gmail.com",
+		Password: "password123",
+	})
+	req1, _ := http.NewRequest("POST", "/me/email/otp", bytes.NewBuffer(otpReq))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// Get raw OTP from mock email service
+	rawOTP := services.CurrentEmailService.(*services.ConsoleEmailService).GetLastOTP("newemail@gmail.com", "email_change")
+	if rawOTP == "" {
+		t.Fatalf("failed to get OTP from mock email service")
+	}
+
+	// 3. User B tries to confirm change to newemail@gmail.com using User A's OTP
+	revokeTrue := true
+	confirmReq := ConfirmEmailChangeRequest{
+		Email:               "newemail@gmail.com",
+		Password:            "password123",
+		OTP:                 rawOTP,
+		RevokeOtherSessions: &revokeTrue,
+	}
+	body, _ := json.Marshal(confirmReq)
+	req2, _ := http.NewRequest("PUT", "/me/email", bytes.NewBuffer(body))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Authorization", "Bearer "+sessionB.Token)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	// User B's confirmation must fail (should return 400 Bad Request)
+	if w2.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for User B verifying User A's OTP, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// 4. User A confirms change to newemail@gmail.com (should succeed)
+	req3, _ := http.NewRequest("PUT", "/me/email", bytes.NewBuffer(body))
+	req3.Header.Set("Content-Type", "application/json")
+	req3.Header.Set("Authorization", "Bearer "+sessionA.Token)
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for User A confirming email change, got %d. Body: %s", w3.Code, w3.Body.String())
 	}
 }
 

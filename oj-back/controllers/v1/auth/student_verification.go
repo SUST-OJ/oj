@@ -148,10 +148,10 @@ func V1RequestStudentVerificationOTPController(c *gin.Context) {
 
 	hashedOTP := hashOTP(otp)
 	insertQuery := `
-		INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at)
-		VALUES ($1, $2, $3, 'student_verification', $4, false, $5)
+		INSERT INTO "sustoj"."EmailVerifications" (id, email, otp, purpose, expires_at, used, created_at, user_id)
+		VALUES ($1, $2, $3, 'student_verification', $4, false, $5, $6)
 	`
-	_, err = db.Exec(insertQuery, id, studentEmailLower, hashedOTP, expiresAt, createdAt)
+	_, err = db.Exec(insertQuery, id, studentEmailLower, hashedOTP, expiresAt, createdAt, user.ID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert student verification OTP into database", "error", err, "email", studentEmailLower)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -247,18 +247,18 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		_ = tx.Rollback()
 	}()
  
-	// Verify if the OTP exists, matches, is unused, is not expired, and belongs to 'student_verification' purpose (using FOR UPDATE to prevent TOCTOU race condition)
+	// Verify if the OTP exists, matches, is unused, is not expired, belongs to 'student_verification' purpose, and is bound to this user (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.EmailVerification
 	nowUTC := time.Now().UTC()
 	otpQuery := `
-		SELECT id, email, otp, purpose, expires_at, used, attempts, created_at
+		SELECT id, user_id, email, otp, purpose, expires_at, used, attempts, created_at
 		FROM "sustoj"."EmailVerifications"
-		WHERE email = $1 AND purpose = 'student_verification' AND used = false AND expires_at > $2
+		WHERE email = $1 AND purpose = 'student_verification' AND used = false AND expires_at > $2 AND user_id = $3
 		ORDER BY created_at DESC
 		LIMIT 1
 		FOR UPDATE
 	`
-	err = tx.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC)
+	err = tx.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC, user.ID)
  
 	if err == nil && otpRecord.Attempts >= 5 {
 		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)

@@ -141,6 +141,7 @@ ALTER TABLE "sustoj"."Sessions" ADD CONSTRAINT "fk_sessions_user" FOREIGN KEY("u
 
 CREATE TABLE "sustoj"."EmailVerifications" (
                                                "id" uuid NOT NULL,
+                                               "user_id" uuid,
                                                "email" varchar NOT NULL,
                                                "otp" varchar NOT NULL,
                                                "purpose" varchar NOT NULL,
@@ -163,6 +164,7 @@ CREATE TABLE "sustoj"."ManualVerifications" (
 );
 
 ALTER TABLE "sustoj"."ManualVerifications" ADD CONSTRAINT "fk_manual_verifications_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
+ALTER TABLE "sustoj"."EmailVerifications" ADD CONSTRAINT "fk_email_verifications_user" FOREIGN KEY("user_id") REFERENCES "sustoj"."Users"("id") ON DELETE CASCADE;
 
 -- Insert Ghost User to inherit orphaned submissions
 INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)

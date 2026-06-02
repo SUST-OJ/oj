@@ -31,14 +31,15 @@ type PasswordReset struct {
 
 // EmailVerification represents the "sustoj"."EmailVerifications" database table.
 type EmailVerification struct {
-	ID        uuid.UUID `db:"id" json:"id"`
-	Email     string    `db:"email" json:"email"`
-	OTP       string    `db:"otp" json:"otp"`
-	Purpose   string    `db:"purpose" json:"purpose"`
-	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
-	Used      bool      `db:"used" json:"used"`
-	Attempts  int       `db:"attempts" json:"attempts"`
-	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	ID        uuid.UUID  `db:"id" json:"id"`
+	UserID    *uuid.UUID `db:"user_id" json:"user_id"`
+	Email     string     `db:"email" json:"email"`
+	OTP       string     `db:"otp" json:"otp"`
+	Purpose   string     `db:"purpose" json:"purpose"`
+	ExpiresAt time.Time  `db:"expires_at" json:"expires_at"`
+	Used      bool       `db:"used" json:"used"`
+	Attempts  int        `db:"attempts" json:"attempts"`
+	CreatedAt time.Time  `db:"created_at" json:"created_at"`
 }
 
 // ManualVerification represents the "sustoj"."ManualVerifications" database table.
