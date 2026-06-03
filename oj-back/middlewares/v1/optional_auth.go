@@ -17,6 +17,13 @@ func OptionalAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := getBearerToken(c.GetHeader("Authorization"))
 		if token == "" {
+			var err error
+			token, err = c.Cookie("session_token")
+			if err != nil {
+				token = ""
+			}
+		}
+		if token == "" {
 			c.Next()
 			return
 		}

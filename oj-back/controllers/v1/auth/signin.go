@@ -121,8 +121,12 @@ func V1SigninController(c *gin.Context) {
 		return
 	}
 
-	// Signin Response including token and user profile
+	// Set session token in a secure HttpOnly cookie
+	maxAge := 7 * 24 * 60 * 60 // 7 days in seconds
+	secure := c.Request.TLS != nil || c.Request.Header.Get("X-Forwarded-Proto") == "https"
+	c.SetCookie("session_token", session.Token, maxAge, "/", "", secure, true)
 
+	// Signin Response including token and user profile
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data: SigninResponse{

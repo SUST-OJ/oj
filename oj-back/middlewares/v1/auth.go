@@ -32,6 +32,14 @@ func RequireAuth() gin.HandlerFunc {
 		token := getBearerToken(authHeader)
 
 		if token == "" {
+			var err error
+			token, err = c.Cookie("session_token")
+			if err != nil {
+				token = ""
+			}
+		}
+
+		if token == "" {
 			c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
 				Success: false,
 				Error: &v1_models.ApiError{

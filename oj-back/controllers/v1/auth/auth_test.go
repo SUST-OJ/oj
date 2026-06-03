@@ -682,4 +682,106 @@ func TestSignupTOCTOUConflict(t *testing.T) {
 	}
 }
 
+func TestCookieAuthFlow(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create test user
+	userID := uuid.New()
+	hashedPassword, _ := services.HashPassword("password123")
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+		VALUES ($1, 'student', 'Cookie User', 'cookieuser', $2, NULL, 'cookieuser@gmail.com', true, now(), now())
+	`, userID, hashedPassword)
+	if err != nil {
+		t.Fatalf("failed to insert test user: %v", err)
+	}
+
+	r := gin.New()
+	r.POST("/signin", V1SigninController)
+	
+	authGroup := r.Group("", v1_middlewares.RequireAuth())
+	authGroup.GET("/authenticated-route", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "success"})
+	})
+	authGroup.POST("/signout", V1SignoutController)
+
+	// 1. Sign in
+	signinPayload := SigninRequest{
+		UsernameOrEmail: "cookieuser",
+		Password:        "password123",
+	}
+	body, _ := json.Marshal(signinPayload)
+	req1, _ := http.NewRequest("POST", "/signin", bytes.NewBuffer(body))
+	req1.Header.Set("Content-Type", "application/json")
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, req1)
+
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for signin, got %d. Body: %s", w1.Code, w1.Body.String())
+	}
+
+	// Verify Set-Cookie header contains session_token
+	setCookieHeader := w1.Header().Get("Set-Cookie")
+	if setCookieHeader == "" || !strings.Contains(setCookieHeader, "session_token=") {
+		t.Fatalf("expected Set-Cookie header to contain session_token, got: %s", setCookieHeader)
+	}
+
+	// Extract the cookie value
+	// Format is typically: session_token=<token>; Path=/; Max-Age=604800; HttpOnly
+	parts := strings.Split(setCookieHeader, ";")
+	cookieKV := strings.Split(parts[0], "=")
+	if len(cookieKV) != 2 || cookieKV[0] != "session_token" {
+		t.Fatalf("failed to parse session_token cookie from header: %s", setCookieHeader)
+	}
+	tokenCookieVal := cookieKV[1]
+
+	// 2. Access authenticated route using cookie
+	req2, _ := http.NewRequest("GET", "/authenticated-route", nil)
+	req2.AddCookie(&http.Cookie{
+		Name:  "session_token",
+		Value: tokenCookieVal,
+	})
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for cookie authenticated route, got %d. Body: %s", w2.Code, w2.Body.String())
+	}
+
+	// 3. Sign out using cookie
+	req3, _ := http.NewRequest("POST", "/signout", nil)
+	req3.AddCookie(&http.Cookie{
+		Name:  "session_token",
+		Value: tokenCookieVal,
+	})
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+
+	if w3.Code != http.StatusOK {
+		t.Errorf("expected 200 OK for signout via cookie, got %d. Body: %s", w3.Code, w3.Body.String())
+	}
+
+	// Verify Set-Cookie header clears the cookie (Max-Age=-1 or Max-Age=0)
+	setCookieSignout := w3.Header().Get("Set-Cookie")
+	if setCookieSignout == "" || !strings.Contains(setCookieSignout, "Max-Age=0") && !strings.Contains(setCookieSignout, "Max-Age=-1") {
+		t.Errorf("expected signout Set-Cookie to clear token, got: %s", setCookieSignout)
+	}
+
+	// 4. Access authenticated route again (should fail with 401 Unauthorized)
+	req4, _ := http.NewRequest("GET", "/authenticated-route", nil)
+	req4.AddCookie(&http.Cookie{
+		Name:  "session_token",
+		Value: "",
+	})
+	w4 := httptest.NewRecorder()
+	r.ServeHTTP(w4, req4)
+
+	if w4.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 Unauthorized after signout, got %d. Body: %s", w4.Code, w4.Body.String())
+	}
+}
+
+
 

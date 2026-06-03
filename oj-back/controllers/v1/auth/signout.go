@@ -43,6 +43,10 @@ func V1SignoutController(c *gin.Context) {
 		return
 	}
 
+	// Clear the session_token cookie on successful signout
+	secure := c.Request.TLS != nil || c.Request.Header.Get("X-Forwarded-Proto") == "https"
+	c.SetCookie("session_token", "", -1, "/", "", secure, true)
+
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 	})
