@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/log/global"
@@ -15,7 +17,72 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.24.0"
+	"go.opentelemetry.io/otel/trace"
 )
+
+// TelemetryLogHandler bridges slog, OTLP log pipeline, stdout, and records active trace span events.
+type TelemetryLogHandler struct {
+	consoleHandler slog.Handler
+	otlpHandler    slog.Handler
+}
+
+func NewTelemetryLogHandler(console slog.Handler, otlp slog.Handler) *TelemetryLogHandler {
+	return &TelemetryLogHandler{
+		consoleHandler: console,
+		otlpHandler:    otlp,
+	}
+}
+
+func (h *TelemetryLogHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return h.consoleHandler.Enabled(ctx, level)
+}
+
+func (h *TelemetryLogHandler) Handle(ctx context.Context, r slog.Record) error {
+	// 1. Log to console stdout/stderr
+	_ = h.consoleHandler.Handle(ctx, r)
+
+	// 2. Forward to OpenTelemetry log exporter
+	if h.otlpHandler != nil {
+		_ = h.otlpHandler.Handle(ctx, r)
+	}
+
+	// 3. Attach log message to active OpenTelemetry span as a Span Event (visible in Jaeger UI)
+	span := trace.SpanFromContext(ctx)
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String("log.level", r.Level.String()),
+		}
+		r.Attrs(func(a slog.Attr) bool {
+			attrs = append(attrs, attribute.String(a.Key, fmt.Sprintf("%v", a.Value.Any())))
+			return true
+		})
+		span.AddEvent(r.Message, trace.WithAttributes(attrs...))
+	}
+
+	return nil
+}
+
+func (h *TelemetryLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	var nextOtlp slog.Handler
+	if h.otlpHandler != nil {
+		nextOtlp = h.otlpHandler.WithAttrs(attrs)
+	}
+	return &TelemetryLogHandler{
+		consoleHandler: h.consoleHandler.WithAttrs(attrs),
+		otlpHandler:    nextOtlp,
+	}
+}
+
+func (h *TelemetryLogHandler) WithGroup(name string) slog.Handler {
+	var nextOtlp slog.Handler
+	if h.otlpHandler != nil {
+		nextOtlp = h.otlpHandler.WithGroup(name)
+	}
+	return &TelemetryLogHandler{
+		consoleHandler: h.consoleHandler.WithGroup(name),
+		otlpHandler:    nextOtlp,
+	}
+}
 
 // SetupTelemetry initializes both OTLP Traces and OTLP Logs directly to the collector.
 // It returns a single shutdown function to cleanly flush all data on exit.
@@ -43,8 +110,24 @@ func SetupTelemetry(serviceName string) (func(context.Context) error, error) {
 	}
 	global.SetLoggerProvider(logProvider)
 
-	// Bridge the standard slog package into the OpenTelemetry pipeline
-	slog.SetDefault(otelslog.NewLogger(serviceName))
+	// Configure local console logs handler
+	var consoleHandler slog.Handler
+	if cfg.Environment == "development" {
+		consoleHandler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+			Level: slog.LevelDebug,
+		})
+	} else {
+		consoleHandler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		})
+	}
+
+	// Create OTLP logger handler
+	otlpLogger := otelslog.NewLogger(serviceName)
+
+	// Setup Default slog logger to route through our custom handler
+	customHandler := NewTelemetryLogHandler(consoleHandler, otlpLogger.Handler())
+	slog.SetDefault(slog.New(customHandler))
 
 	// Return a unified shutdown function
 	shutdown := func(ctx context.Context) error {

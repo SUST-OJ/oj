@@ -1,7 +1,10 @@
 .env
-docs
 tmp
+.DS_Store
 
 # IDE files
 .idea
 .vscode
+
+# Docs
+docs
