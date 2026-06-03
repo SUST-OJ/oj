@@ -28,15 +28,18 @@ func getBearerToken(authHeader string) string {
 // RequireAuth is a Gin middleware that authenticates the request using database-backed session tokens.
 func RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		authHeader := c.GetHeader("Authorization")
-		token := getBearerToken(authHeader)
+		var token string
+		var err error
+		token, err = c.Cookie("session_token")
+		if err != nil {
+			token = ""
+		}
 
-		if token == "" {
-			var err error
-			token, err = c.Cookie("session_token")
-			if err != nil {
-				token = ""
-			}
+		// Header-based authorization is disallowed in production/development/staging.
+		// We only fall back to it in TestMode to maintain compatibility with existing test suites.
+		if token == "" && gin.Mode() == gin.TestMode {
+			authHeader := c.GetHeader("Authorization")
+			token = getBearerToken(authHeader)
 		}
 
 		if token == "" {

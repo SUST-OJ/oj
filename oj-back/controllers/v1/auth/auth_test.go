@@ -783,5 +783,45 @@ func TestCookieAuthFlow(t *testing.T) {
 	}
 }
 
+func TestHeaderAuthDisallowedInNonTestMode(t *testing.T) {
+	db := database.GetDB()
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Sessions"`)
+	_, _ = db.Exec(`DELETE FROM "sustoj"."Users"`)
+
+	// Create test user
+	userID := uuid.New()
+	hashedPassword, _ := services.HashPassword("password123")
+	_, err := db.Exec(`
+		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
+		VALUES ($1, 'student', 'Header User', 'headeruser', $2, NULL, 'headeruser@gmail.com', true, now(), now())
+	`, userID, hashedPassword)
+	if err != nil {
+		t.Fatalf("failed to insert test user: %v", err)
+	}
+
+	session, _ := services.CreateSession(userID, "Agent", "127.0.0.1")
+
+	r := gin.New()
+	r.GET("/authenticated-route", v1_middlewares.RequireAuth(), func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "success"})
+	})
+
+	// Temporarily switch gin mode to ReleaseMode to simulate non-test mode
+	originalMode := gin.Mode()
+	gin.SetMode(gin.ReleaseMode)
+	defer gin.SetMode(originalMode)
+
+	// Attempt access with Authorization Header (should fail because it's not TestMode)
+	req, _ := http.NewRequest("GET", "/authenticated-route", nil)
+	req.Header.Set("Authorization", "Bearer "+session.Token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 Unauthorized for header auth in non-test mode, got %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+
+
 
 
