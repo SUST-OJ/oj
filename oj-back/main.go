@@ -117,6 +117,16 @@ func main() {
 		log.Fatalf("failed to set trusted proxies: %v", err)
 	}
 
+	r.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
+		slog.ErrorContext(c.Request.Context(), "panic recovered", "error", err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"error": gin.H{
+				"message": "An unexpected error occurred. Please try again.",
+			},
+		})
+	}))
+
 	// Register OTel Gin middleware (Auto-creates traces for every HTTP request)
 	r.Use(otelgin.Middleware("sustoj-backend"))
 
@@ -129,6 +139,7 @@ func main() {
 	r.GET("/health", func(c *gin.Context) {
 		ctx := c.Request.Context()
 		slog.InfoContext(ctx, "health check endpoint hit", "client_ip", c.ClientIP())
+		panic("lol")
 
 		c.JSON(http.StatusOK, gin.H{
 			"status": "ok",
