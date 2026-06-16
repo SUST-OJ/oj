@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     container_name: sustoj-backend-dev
@@ -27,6 +25,7 @@ services:
       - SMTP_PASSWORD=
       - SMTP_SENDER=noreply@sustoj.org
       - REDIS_ADDR=redis:6379
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
     depends_on:
       - db
       - otel-collector
