@@ -32,6 +32,7 @@ type Config struct {
 	MaxTestcaseFileSize int64    `env:"MAX_TESTCASE_FILE_SIZE" envDefault:"10485760"`
 	RedisAddr           string   `env:"REDIS_ADDR" envDefault:"localhost:6379"`
 	TrustedProxies      []string `env:"TRUSTED_PROXIES" envSeparator:","`
+	FrontendURL         string   `env:"FRONTEND_URL" envDefault:"http://localhost:5173"`
 }
 
 func GetConfig() *Config {

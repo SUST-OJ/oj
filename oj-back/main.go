@@ -117,6 +117,10 @@ func main() {
 		log.Fatalf("failed to set trusted proxies: %v", err)
 	}
 
+	// Register OTel Gin middleware (Auto-creates traces for every HTTP request)
+	// Registered first so it encompasses the recovery middleware and records recovered panics as errors.
+	r.Use(otelgin.Middleware("sustoj-backend"))
+
 	r.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
 		slog.ErrorContext(c.Request.Context(), "panic recovered", "error", err)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
@@ -127,8 +131,26 @@ func main() {
 		})
 	}))
 
-	// Register OTel Gin middleware (Auto-creates traces for every HTTP request)
-	r.Use(otelgin.Middleware("sustoj-backend"))
+	// CORS Middleware using FrontendURL from config
+	r.Use(func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		frontendURL := GetConfig().FrontendURL
+
+		if origin == frontendURL || frontendURL == "" {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
+		} else {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", frontendURL)
+		}
+		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
+
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	})
 
 	//	@Summary		Health Check
 	//	@Description	Returns the health status of the API.
@@ -139,7 +161,6 @@ func main() {
 	r.GET("/health", func(c *gin.Context) {
 		ctx := c.Request.Context()
 		slog.InfoContext(ctx, "health check endpoint hit", "client_ip", c.ClientIP())
-		panic("lol")
 
 		c.JSON(http.StatusOK, gin.H{
 			"status": "ok",

@@ -19,14 +19,14 @@ test:
 	@go test -p 1 -v ./...
 docker-dev-up:
 	@echo "Booting Docker dev environment (DB, S3, OTel, Mailpit)..."
-	@docker compose -f docker-compose.dev.yml up -d
+	@docker compose -f dev.compose.yml up -d
 
 docker-dev-down:
 	@echo "Cleaning up Docker dev environment and deleting volumes..."
-	@docker compose -f docker-compose.dev.yml down -v
+	@docker compose -f dev.compose.yml down -v
 
 docker-dev-logs:
-	@docker compose -f docker-compose.dev.yml logs -f
+	@docker compose -f dev.compose.yml logs -f
 
 lint:
 	@echo "Formatting Go source files..."
