@@ -1,0 +1,8 @@
+{
+  "name": "go",
+  "compile_cmd": ["/usr/bin/go", "build", "-o", "/app/solution", "/app/solution.go"],
+  "run_cmd": ["/app/solution"],
+  "source_file": "solution.go",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin"]
+}

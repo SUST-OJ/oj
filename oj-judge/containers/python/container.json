@@ -1,0 +1,8 @@
+{
+  "name": "python",
+  "compile_cmd": ["/usr/bin/python3", "-m", "py_compile", "/app/solution.py"],
+  "run_cmd": ["/usr/bin/python3", "/app/solution.py"],
+  "source_file": "solution.py",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin"]
+}

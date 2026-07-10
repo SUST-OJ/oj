@@ -1,0 +1,85 @@
+use anyhow::{Context, Result};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+pub fn run_in_sandbox(
+    rootfs: &Path,
+    executable_path: &str,
+    executable_args: Vec<String>,
+    stdin: String,
+    time_limit_ms: u64,
+    memory_limit_bytes: u64,
+    run_dir: &Path,
+    read_only_root: bool,
+    disable_strict_mode: bool,
+) -> Result<ssandbox::SandboxResult> {
+    let mut config = ssandbox::SandboxConfig {
+        limits: ssandbox::SandboxLimits {
+            time_limit: time_limit_ms,
+            memory_limit: memory_limit_bytes,
+            max_file_size: 16 * 1024 * 1024, // 16 MB max output file
+            max_nproc: 50,
+        },
+        executable_path: executable_path.to_string(),
+        executable_args: executable_args.clone(),
+        stdin: Some(stdin),
+        redirect_stdout: true,
+        redirect_stderr: true,
+        read_only_root,
+        tmp_size: "16m".to_string(),
+        disable_strict_mode,
+        ..Default::default()
+    };
+
+    // If there is a compiled binary/script inside run_dir (which gets mounted into `/app`),
+    // ensure it has permissions 0755
+    let binary_path = run_dir.join("solution");
+    if binary_path.exists() {
+        if let Ok(meta) = fs::metadata(&binary_path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o755);
+            let _ = fs::set_permissions(&binary_path, perms);
+        }
+    }
+
+    // Mount the run_dir to `/app` inside the sandbox.
+    // Compilation mounts need ReadWrite, execution mounts can be ReadOnly.
+    config.mountpoints = vec![ssandbox::Mountpoint {
+        source: run_dir.to_string_lossy().into_owned(),
+        target: "/app".to_string(),
+        flags: if read_only_root {
+            ssandbox::MountFlags::ReadOnly
+        } else {
+            ssandbox::MountFlags::ReadWrite
+        },
+    }];
+
+    log::info!("Creating ssandbox::Sandbox instance...");
+    let mut sandbox = match ssandbox::Sandbox::new(config) {
+        Ok(s) => s,
+        Err(e) => {
+            log::error!("Failed to create ssandbox::Sandbox: {:?}", e);
+            return Err(e);
+        }
+    };
+    log::info!("ssandbox::Sandbox instance created successfully!");
+
+    log::info!("Calling clone_root with rootfs: {}...", rootfs.display());
+    if let Err(e) = sandbox.clone_root(rootfs.to_path_buf()) {
+        log::error!("clone_root failed: {:?}", e);
+        return Err(e);
+    }
+    log::info!("clone_root succeeded!");
+
+    log::info!("Calling sandbox.run()...");
+    let res = match sandbox.run() {
+        Ok(res) => res,
+        Err(e) => {
+            log::error!("sandbox.run() failed: {:?}", e);
+            return Err(e).context("Sandbox run failed");
+        }
+    };
+    log::info!("sandbox.run() succeeded! Result: {:?}", res);
+    Ok(res)
+}

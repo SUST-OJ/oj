@@ -1,0 +1,8 @@
+{
+  "name": "java",
+  "compile_cmd": ["/usr/bin/javac", "/app/Solution.java"],
+  "run_cmd": ["/usr/bin/java", "-cp", "/app", "Solution"],
+  "source_file": "Solution.java",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin"]
+}
