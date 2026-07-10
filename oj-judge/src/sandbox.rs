@@ -27,7 +27,7 @@ pub fn run_in_sandbox(
         redirect_stdout: true,
         redirect_stderr: true,
         read_only_root,
-        tmp_size: "16m".to_string(),
+        tmp_size: "256m".to_string(),
         disable_strict_mode,
         env: vec![
             (
