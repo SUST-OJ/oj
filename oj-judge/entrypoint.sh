@@ -18,7 +18,7 @@ if [ -f "$CGROUP_ROOT/cgroup.procs" ]; then
 fi
 
 # 3. Now that root is empty, enable the controllers for child cgroups
-echo "+cpu +memory +cpuset" > "$CGROUP_ROOT/cgroup.subtree_control"
+echo "+cpu +memory +cpuset +pids" > "$CGROUP_ROOT/cgroup.subtree_control"
 
 # 4. Hand over execution to your Rust Judge Server
 exec "$@"
