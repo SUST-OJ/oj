@@ -29,6 +29,15 @@ pub fn run_in_sandbox(
         read_only_root,
         tmp_size: "16m".to_string(),
         disable_strict_mode,
+        env: vec![
+            (
+                "PATH".to_string(),
+                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(),
+            ),
+            ("HOME".to_string(), "/tmp".to_string()),
+            ("GOCACHE".to_string(), "/tmp".to_string()),
+            ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
+        ],
         ..Default::default()
     };
 
