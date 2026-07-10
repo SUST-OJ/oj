@@ -114,6 +114,7 @@ func main() {
 	languages := []struct {
 		lang string
 		code string
+		desc string
 	}{
 		{
 			lang: "cpp",
@@ -126,6 +127,7 @@ int main() {
     }
     return 0;
 }`,
+			desc: "cpp AC",
 		},
 		{
 			lang: "python",
@@ -135,6 +137,7 @@ for line in sys.stdin:
     if len(parts) >= 2:
         print(int(parts[0]) + int(parts[1]))
 `,
+			desc: "python AC",
 		},
 		{
 			lang: "go",
@@ -148,12 +151,55 @@ func main() {
         fmt.Println(a + b)
     }
 }`,
+			desc: "go AC",
+		},
+		{
+			lang: "cpp",
+			code: `#include <iostream>
+using namespace std;
+int main() {
+    int a, b;
+    if (cin >> a >> b) {
+        cout << (a - b) << endl; // Wrong Answer
+    }
+    return 0;
+}`,
+			desc: "cpp WA",
+		},
+		{
+			lang: "python",
+			code: `import time
+while True:
+    time.sleep(1) # Time Limit Exceeded
+`,
+			desc: "python TLE",
+		},
+		{
+			lang: "go",
+			code: `package main
+func main() {
+    panic("explicit panic for RE test") // Runtime Error
+}`,
+			desc: "go RE",
+		},
+		{
+			lang: "cpp",
+			code: `#include <iostream>
+#include <vector>
+using namespace std;
+int main() {
+    // Attempt to allocate ~400MB memory (limit is 256MB)
+    vector<char>* v = new vector<char>(400 * 1024 * 1024, 'a');
+    cout << v->size() << endl;
+    return 0;
+}`,
+			desc: "cpp MLE",
 		},
 	}
 
 	for _, l := range languages {
 		submissionID := uuid.New()
-		log.Printf("Creating %s submission: %s\n", l.lang, submissionID)
+		log.Printf("Creating %s (%s) submission: %s\n", l.lang, l.desc, submissionID)
 		_, err = db.Exec(`
 			INSERT INTO "sustoj"."Submissions" (id, problem_id, source_code, language, verdict, status, time_spent, average_memory_usage, created_at, author_id)
 			VALUES ($1, $2, $3, $4, 'PENDING', 'Queued', NULL, NULL, now(), $5)
@@ -168,8 +214,8 @@ func main() {
 		}
 	}
 
-	log.Println("Submissions published. Waiting 15 seconds for judge to process...")
-	time.Sleep(15 * time.Second)
+	log.Println("Submissions published. Waiting 30 seconds for judge to process...")
+	time.Sleep(30 * time.Second)
 
 	log.Println("Querying submission results...")
 	rows, err := db.Query(`
