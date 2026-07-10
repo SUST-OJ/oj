@@ -28,8 +28,11 @@ COPY oj-judge /app/oj-judge
 
 WORKDIR /app/oj-judge
 
-# Build the judge server in release mode
-RUN rm -rf .cargo && cargo build --release
+# Build the judge server in release mode using cache mounts
+RUN --mount=type=cache,target=/app/oj-judge/target \
+    --mount=type=cache,target=/root/.cargo/registry \
+    cargo build --release && \
+    cp /app/oj-judge/target/release/oj-judge /app/oj-judge/oj-judge
 
 # Copy and set up the entrypoint script
 COPY oj-judge/entrypoint.sh /entrypoint.sh
@@ -37,4 +40,4 @@ RUN chmod +x /entrypoint.sh
 
 # Run the judge server using the entrypoint to handle cgroups
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["./target/release/oj-judge"]
+CMD ["/app/oj-judge/oj-judge"]
