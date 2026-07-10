@@ -1,7 +1,6 @@
 services:
   judge:
     container_name: sustoj-judge-dev
-    platform: linux/amd64
     build:
       context: ..
       dockerfile: oj-judge/Dockerfile
