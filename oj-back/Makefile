@@ -46,3 +46,6 @@ goose-create:
 gen-swag:
 	@go run github.com/swaggo/swag/cmd/swag@latest fmt
 	@go run github.com/swaggo/swag/cmd/swag@latest init -g main.go
+db-seed:
+	@echo "Seeding database..."
+	@go run scripts/seed.go

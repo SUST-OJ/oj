@@ -13,6 +13,8 @@ func SetupV1JudgeRoutes(r *gin.RouterGroup, secret string) {
 	judgeGroup.Use(v1_middlewares.RequireJudgeServer(secret))
 	{
 		judgeGroup.GET("/problems/:id/testcases", judge.V1JudgeListTestcasesController)
+		judgeGroup.GET("/problems/:id", judge.V1JudgeGetProblemLimitsController)
+		judgeGroup.GET("/problems/:id/checker", judge.V1JudgeGetProblemCheckerController)
 		judgeGroup.GET("/problems/:id/testcases/:testcase_id/file/:type", judge.V1JudgeGetTestcaseFileController)
 		judgeGroup.POST("/submissions/:id/testcases", judge.V1JudgeSubmitTestcaseResultController)
 		judgeGroup.PUT("/submissions/:id/status", judge.V1JudgeSetFinalStatusController)

@@ -88,6 +88,14 @@ func main() {
 	)
 	log.Println("Email service initialized successfully.")
 
+	// Initialize RabbitMQ service
+	log.Println("Initializing RabbitMQ service...")
+	if err := services.InitRabbitMQ(cfg.RabbitMQURL); err != nil {
+		log.Fatalf("failed to initialize RabbitMQ service: %v", err)
+	}
+	defer services.CloseRabbitMQ()
+	log.Println("RabbitMQ service initialized successfully.")
+
 	// Start background worker for session cleanup (runs hourly)
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
