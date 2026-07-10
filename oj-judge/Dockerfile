@@ -31,6 +31,10 @@ WORKDIR /app/oj-judge
 # Build the judge server in release mode
 RUN rm -rf .cargo && cargo build --release
 
+# Copy and set up the entrypoint script
+COPY oj-judge/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
-# Run the judge server
+# Run the judge server using the entrypoint to handle cgroups
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["./target/release/oj-judge"]
