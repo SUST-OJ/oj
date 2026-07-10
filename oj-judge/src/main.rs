@@ -184,10 +184,16 @@ async fn process_submission(
     fs::create_dir_all(&build_dir)?;
     fs::create_dir_all(&run_dir)?;
 
-    // Set permissions so 'nobody' can access run_dir
+    // Change ownership to nobody (65534:65534) so the sandbox can access and write to them
+    let nobody = nix::unistd::Uid::from_raw(65534);
+    let nobody_gid = nix::unistd::Gid::from_raw(65534);
+    let _ = nix::unistd::chown(&build_dir, Some(nobody), Some(nobody_gid));
+    let _ = nix::unistd::chown(&run_dir, Some(nobody), Some(nobody_gid));
+
     let mut run_perms = fs::metadata(&run_dir)?.permissions();
-    run_perms.set_mode(0o755);
-    fs::set_permissions(&run_dir, run_perms)?;
+    run_perms.set_mode(0o777);
+    fs::set_permissions(&run_dir, run_perms.clone())?;
+    fs::set_permissions(&build_dir, run_perms)?;
 
     // 7. Compile the source code inside the sandbox container
     info!("Compiling source code inside the container...");
