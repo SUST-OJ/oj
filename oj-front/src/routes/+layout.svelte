@@ -2,16 +2,22 @@
 	import '../app.css';
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
-	import {Footer, NavBar} from "$lib/components";
+	import { Footer, NavBar } from '$lib/components';
+	import { onMount } from 'svelte';
+	import { authState } from '$lib/api/auth.svelte';
 
 	let { children } = $props();
+
+	onMount(() => {
+		authState.init();
+	});
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
-<div class="flex flex-col min-h-screen relative">
+<div class="relative flex min-h-screen flex-col">
 	<NavBar />
-	<div class="flex-1 flex flex-col items-center justify-center">
-		<div class="flex-1 flex flex-col max-w-342">
+	<div class="flex flex-1 flex-col items-center justify-center">
+		<div class="flex w-full max-w-342 flex-1 flex-col px-4 md:px-6 lg:px-8">
 			<div class="flex-1">
 				{@render children()}
 			</div>

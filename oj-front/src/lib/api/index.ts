@@ -11,14 +11,20 @@ export const PUBLIC_API_URL = env.PUBLIC_API_URL || 'http://localhost:3437';
 /**
  * Creates a new instance of the API client.
  * Specifying a custom fetch is crucial for SvelteKit load functions during SSR.
- * 
+ *
  * @param customFetch Optional SvelteKit-provided fetch function
  * @returns A fully typed openapi-fetch client
  */
 export function createApiClient(customFetch?: typeof fetch) {
+	const f = customFetch || fetch;
 	return createClient<paths>({
 		baseUrl: PUBLIC_API_URL,
-		fetch: customFetch || fetch
+		fetch: (input, init) => {
+			return f(input, {
+				...init,
+				credentials: init?.credentials || 'include'
+			});
+		}
 	});
 }
 

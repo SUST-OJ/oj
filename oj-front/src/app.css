@@ -2,16 +2,16 @@
 @import 'tailwindcss';
 
 * {
-    font-family: 'Inter', sans-serif;
+	font-family: 'Inter', sans-serif;
 }
 
 @theme {
-    --color-primary: #EE964B;
-    --color-secondary: #F97738;
-    --color-background: #232323;
-    --color-background-secondary: #101010;
+	--color-primary: #ee964b;
+	--color-secondary: #f97738;
+	--color-background: #232323;
+	--color-background-secondary: #101010;
 }
 
 body {
-    @apply bg-background-secondary text-white;
+	@apply bg-background-secondary text-white;
 }
