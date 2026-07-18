@@ -3,7 +3,7 @@
 	import { page as sveltePage } from '$app/state';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 	import { Button, ButtonKind } from '$lib/components';
-	import { api } from '$lib/api';
+	import { api, PUBLIC_API_URL } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
 	import { goto } from '$app/navigation';
 
@@ -20,6 +20,18 @@
 	let sample_input = $state<string>('');
 	let sample_output = $state<string>('');
 	let submissions = $state<any[]>([]);
+
+	const tabs = $derived<Tab[]>(
+		problem?.editorial
+			? ['statement', 'submission', 'editorial']
+			: ['statement', 'submission']
+	);
+
+	$effect(() => {
+		if (active_tab === 'editorial' && !problem?.editorial) {
+			active_tab = 'statement';
+		}
+	});
 
 	// Loading & UI States
 	let loading = $state(true);
@@ -78,7 +90,7 @@
 					// Fetch sample input
 					try {
 						const sampleTc = samples[0];
-						const response = await fetch(`${api.defaults.baseURL}${sampleTc.input_url}`);
+						const response = await fetch(`${PUBLIC_API_URL}${sampleTc.input_url}`);
 						if (response.ok) {
 							sample_input = await response.text();
 						}
@@ -90,7 +102,7 @@
 					try {
 						const sampleTc = samples[0];
 						if (sampleTc.output_url) {
-							const response = await fetch(`${api.defaults.baseURL}${sampleTc.output_url}`);
+							const response = await fetch(`${PUBLIC_API_URL}${sampleTc.output_url}`);
 							if (response.ok) {
 								sample_output = await response.text();
 							}
@@ -250,7 +262,7 @@
 		try {
 			const { data, error } = await api.POST('/v1/submissions', {
 				body: {
-					problem_id: problemId,
+					problem_id: problemId || '',
 					language: selected_lang,
 					source_code
 				}
@@ -651,7 +663,7 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 							</svg>
 							<span>
 								{problem?.collaborators && problem.collaborators.length > 0
-									? problem.collaborators.map((c) => c.full_name || c.username).join(', ')
+									? problem.collaborators.map((c: any) => c.full_name || c.username).join(', ')
 									: 'Admin'}
 							</span>
 						</div>
@@ -710,9 +722,9 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 
 				<!-- Navigation Tab Bar -->
 				<div class="mt-2 flex gap-8 border-b border-[#333334] pb-0 text-sm font-semibold">
-					{#each ['statement', 'submission', 'editorial'] as tab}
+					{#each tabs as tab}
 						<button
-							onclick={() => (active_tab = tab as Tab)}
+							onclick={() => (active_tab = tab)}
 							class="border-b-2 pb-3 capitalize transition-all duration-200
 							{active_tab === tab
 								? 'border-primary text-primary font-bold'
@@ -750,19 +762,37 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 								</div>
 							</div>
 
-							<!-- Sample Testcases -->
-							<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-								<div class="flex flex-col gap-2">
-									<span class="text-sm font-bold text-white">Input</span>
-									<pre
-										class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_input}</pre>
+							<!-- Sample Testcases / Examples -->
+							{#if problem?.example_input || problem?.example_output}
+								<div class="flex flex-col gap-2.5">
+									<Heading level="3" class="text-sm font-bold text-[#EE964B]">Example</Heading>
+									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+										<div class="flex flex-col gap-2">
+											<span class="text-xs font-bold text-[#aaaaad]">Input</span>
+											<pre
+												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{problem.example_input || ''}</pre>
+										</div>
+										<div class="flex flex-col gap-2">
+											<span class="text-xs font-bold text-[#aaaaad]">Output</span>
+											<pre
+												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{problem.example_output || ''}</pre>
+										</div>
+									</div>
 								</div>
-								<div class="flex flex-col gap-2">
-									<span class="text-sm font-bold text-white">Output</span>
-									<pre
-										class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_output}</pre>
+							{:else}
+								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+									<div class="flex flex-col gap-2">
+										<span class="text-sm font-bold text-white">Input</span>
+										<pre
+											class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_input}</pre>
+									</div>
+									<div class="flex flex-col gap-2">
+										<span class="text-sm font-bold text-white">Output</span>
+										<pre
+											class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_output}</pre>
+									</div>
 								</div>
-							</div>
+							{/if}
 
 							<!-- Note -->
 							<div class="flex flex-col gap-2">

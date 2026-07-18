@@ -1,11 +1,11 @@
 -- +goose Up
+-- +goose StatementBegin
 CREATE SCHEMA IF NOT EXISTS "sustoj";
 
 CREATE TYPE "sustoj"."user_type" AS ENUM ('student', 'admin', 'problem_setter');
 CREATE TYPE "sustoj"."prog_language" AS ENUM ('c', 'cpp', 'java', 'python', 'go', 'rust');
 CREATE TYPE "sustoj"."verdict_type" AS ENUM ('PENDING', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE', 'SE');
 CREATE TYPE "sustoj"."prob_status" AS ENUM ('draft', 'pending', 'published');
-
 
 CREATE TABLE "sustoj"."Users" (
                                   "id" uuid NOT NULL,
@@ -83,6 +83,8 @@ CREATE TABLE "sustoj"."Problems" (
                                      "statement" text NOT NULL,
                                      "note" text,
                                      "editorial" text,
+                                     "example_input" text,
+                                     "example_output" text,
                                      "memory_limit" double precision NOT NULL,
                                      "time_limit" double precision NOT NULL,
                                      "tags" text[] NOT NULL DEFAULT '{}',
@@ -94,7 +96,6 @@ CREATE TABLE "sustoj"."Problems" (
                                      "published_at" timestamptz,
                                      PRIMARY KEY ("id")
 );
-
 
 ALTER TABLE "sustoj"."Problems" ADD CONSTRAINT "fk_problems_checker" FOREIGN KEY("checker_id") REFERENCES "sustoj"."Checker"("id") ON DELETE SET NULL;
 
@@ -169,10 +170,10 @@ ALTER TABLE "sustoj"."EmailVerifications" ADD CONSTRAINT "fk_email_verifications
 -- Insert Ghost User to inherit orphaned submissions
 INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
 VALUES ('de1e7ed0-0000-0000-0000-000000000000', 'student', 'Deleted User', 'deleted_user', '', NULL, 'deleted@sustoj.org', true, now(), now());
+-- +goose StatementEnd
 
 -- +goose Down
-SELECT 'down SQL query';
-
+-- +goose StatementBegin
 DROP TABLE IF EXISTS "sustoj"."ManualVerifications";
 DROP TABLE IF EXISTS "sustoj"."EmailVerifications";
 DROP TABLE IF EXISTS "sustoj"."Sessions";
@@ -194,3 +195,4 @@ DROP TYPE IF EXISTS "sustoj"."verdict_type";
 DROP TYPE IF EXISTS "sustoj"."prob_status";
 
 DROP SCHEMA IF EXISTS "sustoj" CASCADE;
+-- +goose StatementEnd

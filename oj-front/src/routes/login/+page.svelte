@@ -17,7 +17,11 @@
 
 	$effect(() => {
 		if (authState.user) {
-			goto('/');
+			if (authState.user.type === 'admin') {
+				goto('/admin');
+			} else {
+				goto('/');
+			}
 		}
 	});
 
@@ -47,7 +51,11 @@
 				}
 			} else if (data?.success && data.data?.user) {
 				authState.user = data.data.user;
-				goto('/');
+				if (data.data.user.type === 'admin') {
+					goto('/admin');
+				} else {
+					goto('/');
+				}
 			} else {
 				error_message = 'An unexpected error occurred.';
 			}

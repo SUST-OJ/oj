@@ -19,7 +19,7 @@ export function createApiClient(customFetch?: typeof fetch) {
 	const f = customFetch || fetch;
 	return createClient<paths>({
 		baseUrl: PUBLIC_API_URL,
-		fetch: (input, init) => {
+		fetch: (input: any, init?: any) => {
 			return f(input, {
 				...init,
 				credentials: init?.credentials || 'include'

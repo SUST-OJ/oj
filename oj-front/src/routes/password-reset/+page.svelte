@@ -234,7 +234,7 @@
 					type="text"
 					inputmode="numeric"
 					pattern="[0-9]*"
-					maxlength="6"
+					maxlength={6}
 					placeholder="6-digit OTP code"
 					bind:value={otp}
 					disabled={loading}

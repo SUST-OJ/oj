@@ -290,7 +290,7 @@
 					type="text"
 					inputmode="numeric"
 					pattern="[0-9]*"
-					maxlength="6"
+					maxlength={6}
 					placeholder="Enter 6-digit OTP"
 					bind:value={otp}
 					disabled={loading}

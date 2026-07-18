@@ -11,11 +11,11 @@ import (
 
 // SMTPEmailService is an EmailService implementation that sends emails using SMTP.
 type SMTPEmailService struct {
-	host        string
-	port        int
-	username    string
-	password    string
-	sender      string
+	host     string
+	port     int
+	username string
+	password string
+	sender   string
 	// DialContext allows injecting a custom dialer for unit testing.
 	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
