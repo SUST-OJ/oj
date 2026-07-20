@@ -373,6 +373,35 @@
 		return date.toLocaleString();
 	}
 
+	function parseSavedStatement(fullStatement: string) {
+		let mainStatement = fullStatement || '';
+		let inputFormat = '';
+		let outputFormat = '';
+
+		const inputIndex = mainStatement.indexOf('\n### Input Format\n');
+		const outputIndex = mainStatement.indexOf('\n### Output Format\n');
+
+		if (inputIndex !== -1 && outputIndex !== -1 && outputIndex > inputIndex) {
+			inputFormat = mainStatement.substring(inputIndex + '\n### Input Format\n'.length, outputIndex).trim();
+			outputFormat = mainStatement.substring(outputIndex + '\n### Output Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, inputIndex).trim();
+		} else if (inputIndex !== -1) {
+			inputFormat = mainStatement.substring(inputIndex + '\n### Input Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, inputIndex).trim();
+		} else if (outputIndex !== -1) {
+			outputFormat = mainStatement.substring(outputIndex + '\n### Output Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, outputIndex).trim();
+		}
+
+		return {
+			mainStatement,
+			inputFormat,
+			outputFormat
+		};
+	}
+
+	let parsedStatement = $derived(parseSavedStatement(problem?.statement || ''));
+
 	// CDN Scripts checking
 	let scriptsLoaded = $state(false);
 
@@ -841,31 +870,33 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 					{#if active_tab === 'statement'}
 						<div class="flex flex-col gap-6 text-sm leading-relaxed text-[#c5c5c9]">
 							<!-- Description -->
-							<div class="markdown-content" use:renderMathAction>
-								{@html parseMarkdown(problem?.statement || defaultStatement)}
+							<div class="flex flex-col gap-2">
+								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Statement</h3>
+								<div class="markdown-content" use:renderMathAction>
+									{@html parseMarkdown(parsedStatement.mainStatement || defaultStatement)}
+								</div>
 							</div>
 
 							<!-- Input Format -->
 							<div class="flex flex-col gap-2">
-								<Heading level="3" class="text-base font-bold text-[#EE964B]">Input Format</Heading>
+								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Input Format</h3>
 								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(defaultInputFormat)}
+									{@html parseMarkdown(parsedStatement.inputFormat || defaultInputFormat)}
 								</div>
 							</div>
 
 							<!-- Output Format -->
 							<div class="flex flex-col gap-2">
-								<Heading level="3" class="text-base font-bold text-[#EE964B]">Output Format</Heading
-								>
+								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Output Format</h3>
 								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(defaultOutputFormat)}
+									{@html parseMarkdown(parsedStatement.outputFormat || defaultOutputFormat)}
 								</div>
 							</div>
 
 							<!-- Sample Testcases / Examples -->
 							{#if problem?.example_input || problem?.example_output}
 								<div class="flex flex-col gap-2.5">
-									<Heading level="3" class="text-sm font-bold text-[#EE964B]">Example</Heading>
+									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Example</h3>
 									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 										<div class="flex flex-col gap-2">
 											<span class="text-xs font-bold text-[#aaaaad]">Input</span>
@@ -880,27 +911,32 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 									</div>
 								</div>
 							{:else}
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div class="flex flex-col gap-2">
-										<span class="text-sm font-bold text-white">Input</span>
-										<pre
-											class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_input}</pre>
-									</div>
-									<div class="flex flex-col gap-2">
-										<span class="text-sm font-bold text-white">Output</span>
-										<pre
-											class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_output}</pre>
+								<div class="flex flex-col gap-2.5">
+									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Example</h3>
+									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+										<div class="flex flex-col gap-2">
+											<span class="text-xs font-bold text-[#aaaaad]">Input</span>
+											<pre
+												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_input}</pre>
+										</div>
+										<div class="flex flex-col gap-2">
+											<span class="text-xs font-bold text-[#aaaaad]">Output</span>
+											<pre
+												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_output}</pre>
+										</div>
 									</div>
 								</div>
 							{/if}
 
 							<!-- Note -->
-							<div class="flex flex-col gap-2">
-								<Heading level="3" class="text-base font-bold text-[#EE964B]">Note</Heading>
-								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(problem?.note || defaultNote)}
+							{#if problem?.note || defaultNote}
+								<div class="flex flex-col gap-2">
+									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Note</h3>
+									<div class="markdown-content" use:renderMathAction>
+										{@html parseMarkdown(problem?.note || defaultNote)}
+									</div>
 								</div>
-							</div>
+							{/if}
 						</div>
 					{/if}
 
@@ -989,7 +1025,7 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 														{/if}
 													</td>
 													<td class="px-4 py-3 text-[#aaaaad]"
-														>{sub.time_spent ? sub.time_spent + 's' : '0s'}</td
+														>{sub.time_spent ? Math.round(sub.time_spent) + ' ms' : '0 ms'}</td
 													>
 													<td class="px-4 py-3 text-[#aaaaad]"
 														>{sub.average_memory_usage
@@ -1049,6 +1085,15 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 {/if}
 
 <style>
+	:global(.markdown-content h1),
+	:global(.markdown-content h2),
+	:global(.markdown-content h3),
+	:global(.markdown-content h4) {
+		color: var(--color-primary, #ee964b);
+		font-weight: 700;
+		margin-top: 1.25rem;
+		margin-bottom: 0.5rem;
+	}
 	:global(.markdown-content ul) {
 		list-style-type: disc;
 		padding-left: 1.25rem;

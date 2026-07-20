@@ -158,9 +158,9 @@
 		return (bytes / 1024 / 1024).toFixed(2) + ' MB';
 	}
 
-	function formatTimeSpent(seconds?: number) {
-		if (seconds === undefined || seconds === null) return '0.000s';
-		return seconds.toFixed(3) + 's';
+	function formatTimeSpent(ms?: number) {
+		if (ms === undefined || ms === null) return '0 ms';
+		return Math.round(ms) + ' ms';
 	}
 
 	function toggleTestcase(id: string) {
@@ -340,7 +340,7 @@
 							{formatTimeSpent(submission.time_spent)}
 						</span>
 						{#if problem}
-							<span class="text-[10px] text-[#89898b]">Limit: {problem.time_limit}s</span>
+							<span class="text-[10px] text-[#89898b]">Limit: {problem.time_limit !== undefined ? problem.time_limit * 1000 : 0} ms</span>
 						{/if}
 					</div>
 
