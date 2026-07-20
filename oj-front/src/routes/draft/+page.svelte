@@ -26,6 +26,8 @@
 	// Draft state details
 	let title = $state('');
 	let statement = $state('');
+	let inputFormat = $state('');
+	let outputFormat = $state('');
 	let note = $state('');
 	let editorial = $state('');
 	let exampleInput = $state('');
@@ -56,6 +58,44 @@
 		}, 4000);
 	}
 
+	function parseSavedStatement(fullStatement: string) {
+		let mainStatement = fullStatement || '';
+		let inputFormat = '';
+		let outputFormat = '';
+
+		const inputIndex = mainStatement.indexOf('\n### Input Format\n');
+		const outputIndex = mainStatement.indexOf('\n### Output Format\n');
+
+		if (inputIndex !== -1 && outputIndex !== -1 && outputIndex > inputIndex) {
+			inputFormat = mainStatement.substring(inputIndex + '\n### Input Format\n'.length, outputIndex).trim();
+			outputFormat = mainStatement.substring(outputIndex + '\n### Output Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, inputIndex).trim();
+		} else if (inputIndex !== -1) {
+			inputFormat = mainStatement.substring(inputIndex + '\n### Input Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, inputIndex).trim();
+		} else if (outputIndex !== -1) {
+			outputFormat = mainStatement.substring(outputIndex + '\n### Output Format\n'.length).trim();
+			mainStatement = mainStatement.substring(0, outputIndex).trim();
+		}
+
+		return {
+			mainStatement,
+			inputFormat,
+			outputFormat
+		};
+	}
+
+	function assembleStatement(mainStatement: string, inputFormat: string, outputFormat: string) {
+		let full = mainStatement.trim();
+		if (inputFormat.trim()) {
+			full += '\n\n### Input Format\n' + inputFormat.trim();
+		}
+		if (outputFormat.trim()) {
+			full += '\n\n### Output Format\n' + outputFormat.trim();
+		}
+		return full;
+	}
+
 	// Route Protection: Admin and Problem Setters only
 	$effect(() => {
 		if (authState.initialized) {
@@ -84,6 +124,8 @@
 		problemId = null;
 		title = '';
 		statement = '';
+		inputFormat = '';
+		outputFormat = '';
 		note = '';
 		editorial = '';
 		exampleInput = '';
@@ -116,7 +158,10 @@
 			if (probRes?.success && probRes.data) {
 				const prob = probRes.data;
 				title = prob.title || '';
-				statement = prob.statement || '';
+				const parsed = parseSavedStatement(prob.statement || '');
+				statement = parsed.mainStatement;
+				inputFormat = parsed.inputFormat;
+				outputFormat = parsed.outputFormat;
 				note = prob.note || '';
 				editorial = prob.editorial || '';
 				exampleInput = prob.example_input || '';
@@ -183,6 +228,7 @@
 			.filter(Boolean);
 
 		const nextStatus = changeStatus || status;
+		const fullStatement = assembleStatement(statement, inputFormat, outputFormat);
 
 		try {
 			if (!problemId) {
@@ -190,7 +236,7 @@
 				const { data, error } = await api.POST('/v1/problems', {
 					body: {
 						title,
-						statement,
+						statement: fullStatement,
 						note: note || undefined,
 						editorial: editorial || undefined,
 						example_input: exampleInput || undefined,
@@ -213,7 +259,7 @@
 					params: { path: { id: problemId } },
 					body: {
 						title,
-						statement,
+						statement: fullStatement,
 						note: note || undefined,
 						editorial: editorial || undefined,
 						example_input: exampleInput || undefined,
@@ -393,7 +439,7 @@
 	}
 
 	$effect(() => {
-		const triggerRender = statement + note + editorial + title + previewActive + activeTab + scriptsLoaded + exampleInput + exampleOutput;
+		const triggerRender = statement + inputFormat + outputFormat + note + editorial + title + previewActive + activeTab + scriptsLoaded + exampleInput + exampleOutput;
 		if ((previewActive || activeTab === 'details' || activeTab === 'editorial') && scriptsLoaded) {
 			tick().then(() => {
 				if (previewContainer && typeof window !== 'undefined' && (window as any).renderMathInElement) {
@@ -594,6 +640,30 @@
 								></textarea>
 							</div>
 
+							<!-- Input Format -->
+							<div class="flex flex-col gap-2">
+								<label for="draftInputFormat" class="text-xs font-bold text-[#89898b]">Input Format (Markdown, optional)</label>
+								<textarea
+									id="draftInputFormat"
+									rows="4"
+									placeholder="Describe the format of the input data..."
+									bind:value={inputFormat}
+									class="rounded-xl border-2 border-[#333334] bg-[#1b1b1c] p-4 text-xs font-mono outline-none focus:border-orange-500 transition-colors leading-relaxed"
+								></textarea>
+							</div>
+
+							<!-- Output Format -->
+							<div class="flex flex-col gap-2">
+								<label for="draftOutputFormat" class="text-xs font-bold text-[#89898b]">Output Format (Markdown, optional)</label>
+								<textarea
+									id="draftOutputFormat"
+									rows="4"
+									placeholder="Describe the format of the output data..."
+									bind:value={outputFormat}
+									class="rounded-xl border-2 border-[#333334] bg-[#1b1b1c] p-4 text-xs font-mono outline-none focus:border-orange-500 transition-colors leading-relaxed"
+								></textarea>
+							</div>
+
 							<!-- Example Section -->
 							<div class="flex flex-col gap-4 border-t border-[#232324] pt-4">
 								<h4 class="text-xs font-bold uppercase tracking-wider text-[#aaaaad]">Example Input/Output Pair</h4>
@@ -710,21 +780,9 @@
 							<div class="flex flex-col gap-2">
 								<h3 class="text-sm font-bold text-orange-400 uppercase tracking-wider">Statement</h3>
 								<div class="markdown-content text-sm leading-relaxed text-[#b8b8bc]">
-									{@html parseMarkdown(statement || 'No statement written yet.')}
+									{@html parseMarkdown(assembleStatement(statement, inputFormat, outputFormat) || 'No statement written yet.')}
 								</div>
 							</div>
-
-							<!-- Note Preview -->
-							{#if note}
-								<div class="flex flex-col gap-2 mt-4 border-t border-[#232324]/50 pt-4">
-									<h3 class="text-sm font-bold text-orange-400 uppercase tracking-wider">Note</h3>
-									<div class="markdown-content text-sm leading-relaxed text-[#b8b8bc]">
-										{@html parseMarkdown(note)}
-									</div>
-								</div>
-							{/if}
-
-
 
 							<!-- Example Preview -->
 							{#if exampleInput || exampleOutput}
@@ -747,6 +805,16 @@
 												</div>
 											</div>
 										{/if}
+									</div>
+								</div>
+							{/if}
+
+							<!-- Note Preview -->
+							{#if note}
+								<div class="flex flex-col gap-2 mt-4 border-t border-[#232324]/50 pt-4">
+									<h3 class="text-sm font-bold text-orange-400 uppercase tracking-wider">Note</h3>
+									<div class="markdown-content text-sm leading-relaxed text-[#b8b8bc]">
+										{@html parseMarkdown(note)}
 									</div>
 								</div>
 							{/if}
@@ -1041,6 +1109,15 @@
 </div>
 
 <style>
+	:global(.markdown-content h1),
+	:global(.markdown-content h2),
+	:global(.markdown-content h3),
+	:global(.markdown-content h4) {
+		color: var(--color-primary, #ee964b);
+		font-weight: 700;
+		margin-top: 1.25rem;
+		margin-bottom: 0.5rem;
+	}
 	:global(.markdown-content ul) {
 		list-style-type: disc;
 		padding-left: 1.25rem;
