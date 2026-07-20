@@ -427,36 +427,6 @@
 		return () => clearInterval(interval);
 	});
 
-	// Fallback Markdown content with mathematical formulas
-	const defaultStatement = `Given a natural number $n$. Find a permutation* $p$ of length $n$, such that for each $i$ ($2\\le i\\le n-1$) there exists a $j$ ($i\\le j\\le n$) such that $p_i = p_j \\oplus i$.
-
-It can be proven that under the constraints of the problem, there exists at least one suitable permutation $p$.`;
-
-	const defaultInputFormat = `Each test contains multiple test cases. The first line contains the number of test cases $t$ ($1 \\le t \\le 10^4$). The description of the test cases follows.
-
-The only line of each test case contains a single integer $n$ ($3 \\le n \\le 2 \\cdot 10^5$) — the length of the permutation.
-
-It is guaranteed that the sum of $n$ across all test cases does not exceed $2 \\cdot 10^5$.`;
-
-	const defaultOutputFormat = `For each test case, output $n$ integers $p_1, p_2, \\dots, p_n$ — the permutation $p$. If there are multiple solutions, you may output any of them.`;
-
-	const defaultNote = `In the first test case, the permutation $p=[2,1,3]$ is suitable since $p_2=1$ and $p_3=2=p_6 \\oplus 2$. In the second test case, the permutation $p=[3,6,2,5,1,4]$ is suitable, as:
-
-* $p_2 = 6 = 4 \\oplus 2 = p_6 \\oplus 2$
-* $p_3 = 2 = 1 \\oplus 3 = p_5 \\oplus 3$
-* $p_4 = 5 = 1 \\oplus 4 = p_5 \\oplus 4$
-* $p_5 = 1 = 4 \\oplus 5 = p_6 \\oplus 5$`;
-
-	const defaultEditorial = `Suppose $n$ is at position $j$. Assume $j < n$. Then $p_i=p_j=p_j \\oplus i$ for some $i$. But $p_i \\oplus i=p_j$, since $p_i=p_j \\oplus n$, while $p_j < n$ — a contradiction. Hence $j=n$. But then $p_{n-1}=p_n \\oplus (n-1)$. However $p_n \\oplus (n-1)$ is larger than $n$, while $p_{n-1}$ is smaller — again a contradiction.
-
-For $n \\neq 2^x$, we show that an example does exist.
-
-Consider the examples from part C1. Notice that for odd $n$, the example works, because $p_1=n-1$, and somewhere later the number $n$ occurs, and $n \\oplus 1 = -(n-1)$. Now consider the example for even $n$.
-
-Write $n = 2^x + r$, where $r < 2^x$ (in other words, $x$ is the highest bit of $n$). Then let us swap $p_1$ and $p_r$. Let's see what has changed. Since for all $i \\ge 2$ earlier the only $j$ was $n$, the only number that could be broken is the one at position $r$. But now $p_r=n$. Notice that $2^x \\oplus r = n$, and the number $2^x$ is at position $2^x+1$. Thus, for $j=r$, a suitable $j$ is now $j=2^x+1 > r$.
-
-It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is even, $r$ is even. Then $p_j=r$ and $p_1=r+1$. Indeed: $r+1=r \\oplus 1$.`;
-
 	// Markdown parsing helper
 	function parseMarkdown(text: string): string {
 		if (typeof window !== 'undefined' && (window as any).marked) {
@@ -873,25 +843,29 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 							<div class="flex flex-col gap-2">
 								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Statement</h3>
 								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(parsedStatement.mainStatement || defaultStatement)}
+									{@html parseMarkdown(parsedStatement.mainStatement || '')}
 								</div>
 							</div>
 
 							<!-- Input Format -->
-							<div class="flex flex-col gap-2">
-								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Input Format</h3>
-								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(parsedStatement.inputFormat || defaultInputFormat)}
+							{#if parsedStatement.inputFormat}
+								<div class="flex flex-col gap-2">
+									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Input Format</h3>
+									<div class="markdown-content" use:renderMathAction>
+										{@html parseMarkdown(parsedStatement.inputFormat)}
+									</div>
 								</div>
-							</div>
+							{/if}
 
 							<!-- Output Format -->
-							<div class="flex flex-col gap-2">
-								<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Output Format</h3>
-								<div class="markdown-content" use:renderMathAction>
-									{@html parseMarkdown(parsedStatement.outputFormat || defaultOutputFormat)}
+							{#if parsedStatement.outputFormat}
+								<div class="flex flex-col gap-2">
+									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Output Format</h3>
+									<div class="markdown-content" use:renderMathAction>
+										{@html parseMarkdown(parsedStatement.outputFormat)}
+									</div>
 								</div>
-							</div>
+							{/if}
 
 							<!-- Sample Testcases / Examples -->
 							{#if problem?.example_input || problem?.example_output}
@@ -929,11 +903,11 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 							{/if}
 
 							<!-- Note -->
-							{#if problem?.note || defaultNote}
+							{#if problem?.note}
 								<div class="flex flex-col gap-2">
 									<h3 class="text-xs font-bold text-[#EE964B] uppercase tracking-wider">Note</h3>
 									<div class="markdown-content" use:renderMathAction>
-										{@html parseMarkdown(problem?.note || defaultNote)}
+										{@html parseMarkdown(problem?.note)}
 									</div>
 								</div>
 							{/if}
@@ -1046,7 +1020,7 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 						<div class="flex flex-col gap-6 text-sm leading-relaxed text-[#c5c5c9]">
 							<!-- Main editorial text -->
 							<div class="markdown-content" use:renderMathAction>
-								{@html parseMarkdown(problem?.editorial || defaultEditorial)}
+								{@html parseMarkdown(problem?.editorial || '')}
 							</div>
 						</div>
 					{/if}
