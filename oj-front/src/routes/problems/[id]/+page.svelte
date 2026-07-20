@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { page as sveltePage } from '$app/state';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 	import { Button, ButtonKind } from '$lib/components';
 	import { api, PUBLIC_API_URL } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
 	import { goto } from '$app/navigation';
+	import hljs from 'highlight.js';
+	import 'highlight.js/styles/github-dark.css';
 
 	// Router Params
 	const problemId = $derived(sveltePage.params.id);
@@ -41,11 +43,78 @@
 
 	// Submit Form States
 	let selected_lang = $state<'c' | 'cpp' | 'java' | 'python' | 'go' | 'rust'>('cpp');
-	let editor_open = $state(false);
+	let editor_open = $state(true); // Open by default
 	let editor_code = $state('');
+	let lineCount = $derived(editor_code.split('\n').length);
 	let selected_file = $state<File | null>(null);
 	let file_input: HTMLInputElement | null = $state(null);
 	let submitting = $state(false);
+
+	let textareaEl: HTMLTextAreaElement | null = $state(null);
+	let lineNumbersEl: HTMLDivElement | null = $state(null);
+	let codeOverlayEl: HTMLPreElement | null = $state(null);
+
+	const languageTemplates: Record<string, string> = {
+		cpp: `#include <iostream>\n\nusing namespace std;\n\nint main() {\n    // Write your code here\n    return 0;\n}`,
+		c: `#include <stdio.h>\n\nint main() {\n    // Write your code here\n    return 0;\n}`,
+		python: `# Write your code here\nprint("Hello World")`,
+		java: `import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        // Write your code here\n    }\n}`,
+		go: `package main\n\nimport "fmt"\n\nfunc main() {\n    // Write your code here\n}`,
+		rust: `fn main() {\n    // Write your code here\n}`
+	};
+
+	// Auto-seed template if code is empty (untrack editor_code to prevent recursive tracking issues)
+	$effect(() => {
+		const lang = selected_lang;
+		untrack(() => {
+			if (!editor_code || !editor_code.trim()) {
+				editor_code = languageTemplates[lang] || '';
+			}
+		});
+	});
+
+	let highlightedCode = $derived.by(() => {
+		const code = editor_code;
+		const lang = selected_lang || 'cpp';
+		let hljsLang = lang.toLowerCase();
+		if (hljsLang === 'c' || hljsLang === 'cpp') {
+			hljsLang = 'cpp';
+		}
+		try {
+			const highlighted = hljs.highlight(code, { language: hljsLang });
+			return highlighted.value + (code.endsWith('\n') ? '\n ' : '');
+		} catch (e) {
+			return code;
+		}
+	});
+
+	function handleKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Tab') {
+			e.preventDefault();
+			const textarea = e.currentTarget as HTMLTextAreaElement;
+			const start = textarea.selectionStart;
+			const end = textarea.selectionEnd;
+
+			const tabValue = '    ';
+			editor_code = editor_code.substring(0, start) + tabValue + editor_code.substring(end);
+
+			setTimeout(() => {
+				textarea.selectionStart = textarea.selectionEnd = start + tabValue.length;
+			}, 0);
+		}
+	}
+
+	function handleScroll() {
+		if (textareaEl) {
+			if (lineNumbersEl) {
+				lineNumbersEl.scrollTop = textareaEl.scrollTop;
+			}
+			if (codeOverlayEl) {
+				codeOverlayEl.scrollTop = textareaEl.scrollTop;
+				codeOverlayEl.scrollLeft = textareaEl.scrollLeft;
+			}
+		}
+	}
 
 	// Polling State for submissions
 	let polling_interval: any = null;
@@ -614,18 +683,49 @@ It remains to check that $r=1$ has a suitable $j$. Take $j=r+1$. Since $n$ is ev
 						</button>
 					</div>
 
-					<!-- Inline Code Editor (Textarea) -->
+					<!-- Inline Code Editor (Custom Minimal Highlighted Editor) -->
 					{#if editor_open}
 						<div class="mt-2 flex flex-col gap-2">
-							<label class="text-xs font-semibold text-[#aaaaad]" for="editor-text"
-								>Source Code Editor</label
-							>
-							<textarea
-								id="editor-text"
-								bind:value={editor_code}
-								placeholder="// Paste or write your source code here..."
-								class="focus:border-primary h-48 w-full resize-none rounded-lg border border-[#333334] bg-[#232324] p-3 font-mono text-xs text-white focus:outline-none"
-							></textarea>
+							<div class="flex items-center justify-between">
+								<label class="text-xs font-semibold text-[#aaaaad]" for="editor-text"
+									>Source Code Editor</label
+								>
+								<span class="text-[10px] text-[#5e5e60] uppercase tracking-wider font-bold">Highlighting Active ({selected_lang})</span>
+							</div>
+							<div class="flex border border-[#333334] rounded-lg bg-[#101010] overflow-hidden focus-within:border-orange-500/80 h-72">
+								<!-- Line Numbers Column -->
+								<div 
+									bind:this={lineNumbersEl}
+									class="bg-[#1b1b1c] text-[#5e5e60] select-none text-right flex flex-col shrink-0 min-w-10 overflow-hidden font-mono border-r border-[#2a2a2b]"
+									style="padding-top: 12px !important; padding-bottom: 12px !important; font-size: 12px !important; line-height: 1.5rem !important;"
+								>
+									{#each Array.from({ length: lineCount }) as _, i}
+										<span style="height: 1.5rem !important; display: block;">{i + 1}</span>
+									{/each}
+								</div>
+								
+								<!-- Editor Area container (both code block and textarea overlay) -->
+								<div class="relative flex-1 h-full overflow-hidden">
+									<!-- Highlighted Code Overlay -->
+									<pre 
+										bind:this={codeOverlayEl}
+										class="absolute inset-0 pointer-events-none font-mono overflow-hidden whitespace-pre text-white select-none m-0 border-0"
+										style="font-size: 12px !important; line-height: 1.5rem !important; padding: 12px !important; box-sizing: border-box !important; tab-size: 4 !important; -moz-tab-size: 4 !important;"
+									><code class="hljs bg-transparent block min-h-full" style="padding: 0 !important; margin: 0 !important; font-size: inherit !important; line-height: inherit !important; font-family: inherit !important;">{@html highlightedCode}</code></pre>
+									
+									<!-- Interactive Textarea -->
+									<textarea
+										bind:this={textareaEl}
+										id="editor-text"
+										bind:value={editor_code}
+										onkeydown={handleKeyDown}
+										onscroll={handleScroll}
+										placeholder="// Write or paste your solution code here..."
+										class="absolute inset-0 bg-transparent text-transparent caret-orange-500 focus:outline-none resize-none h-full font-mono overflow-auto whitespace-pre select-text border-0"
+										style="font-size: 12px !important; line-height: 1.5rem !important; padding: 12px !important; box-sizing: border-box !important; tab-size: 4 !important; -moz-tab-size: 4 !important;"
+									></textarea>
+								</div>
+							</div>
 						</div>
 					{/if}
 				</div>
