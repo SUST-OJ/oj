@@ -65,9 +65,21 @@ async fn main() -> Result<()> {
     container::populate_containers_rootfs(&config)?;
 
     // Connect to RabbitMQ
-    let conn = Connection::connect(&rabbitmq_url, ConnectionProperties::default())
-        .await
-        .context("Failed to connect to RabbitMQ")?;
+    // Connect to RabbitMQ with retries
+    let mut conn = None;
+    for i in 0..15 {
+        match Connection::connect(&rabbitmq_url, ConnectionProperties::default()).await {
+            Ok(c) => {
+                conn = Some(c);
+                break;
+            }
+            Err(e) => {
+                log::warn!("Failed to connect to RabbitMQ, retrying... (attempt {}): {}", i + 1, e);
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            }
+        }
+    }
+    let conn = conn.context("Failed to connect to RabbitMQ after retries")?;
     let channel = conn.create_channel().await.context("Failed to create RabbitMQ channel")?;
 
     info!("Declaring queue 'submissions'...");

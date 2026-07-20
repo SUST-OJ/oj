@@ -24,9 +24,21 @@ type SubmissionMessage struct {
 }
 
 func InitRabbitMQ(url string) error {
-	conn, err := amqp.Dial(url)
+	var conn *amqp.Connection
+	var err error
+
+	// Retry loop for RabbitMQ connection (can take a few seconds to start in Docker)
+	for i := 0; i < 15; i++ {
+		conn, err = amqp.Dial(url)
+		if err == nil {
+			break
+		}
+		slog.Warn("Failed to connect to RabbitMQ, retrying...", "error", err, "attempt", i+1)
+		time.Sleep(2 * time.Second)
+	}
+	
 	if err != nil {
-		return fmt.Errorf("failed to connect to RabbitMQ: %w", err)
+		return fmt.Errorf("failed to connect to RabbitMQ after retries: %w", err)
 	}
 
 	ch, err := conn.Channel()
