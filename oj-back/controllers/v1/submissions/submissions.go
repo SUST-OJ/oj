@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
+	"sust-oj/back/services"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -149,6 +150,11 @@ func V1CreateSubmissionController(c *gin.Context) {
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
 		})
 		return
+	}
+
+	// Publish to RabbitMQ for grading
+	if rmqErr := services.PublishSubmission(submission.ProblemID, submission.ID); rmqErr != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to publish submission to RabbitMQ", "error", rmqErr, "submissionID", submission.ID)
 	}
 
 	c.JSON(http.StatusCreated, v1_models.StatusResponse{

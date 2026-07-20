@@ -1,0 +1,9 @@
+[build]
+target = "x86_64-unknown-linux-gnu"
+
+[env]
+CC_x86_64_unknown_linux_gnu = { value = "clang", force = true }
+AR_x86_64_unknown_linux_gnu = { value = "ar", force = true }
+# Point clang at macOS SDK headers so standard C headers (assert.h, etc.) resolve.
+# These are portable enough for cargo check which never links the output.
+CFLAGS_x86_64_unknown_linux_gnu = { value = "-fno-strict-aliasing --sysroot=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include", force = true }

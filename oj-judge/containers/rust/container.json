@@ -1,0 +1,8 @@
+{
+  "name": "rust",
+  "compile_cmd": ["/root/.cargo/bin/rustc", "-C", "target-feature=+crt-static", "-O", "/app/solution.rs", "-o", "/app/solution"],
+  "run_cmd": ["/app/solution"],
+  "source_file": "solution.rs",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin", "/root"]
+}
