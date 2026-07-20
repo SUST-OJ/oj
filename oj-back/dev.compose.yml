@@ -26,12 +26,23 @@ services:
       - SMTP_SENDER=noreply@sustoj.org
       - REDIS_ADDR=redis:6379
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - JUDGE_SERVER_SECRET=judgesecret
     depends_on:
       - db
       - otel-collector
       - s3
       - mailpit
       - redis
+      - rabbitmq
+
+  rabbitmq:
+    container_name: sustoj-rabbitmq
+    image: rabbitmq:3-management-alpine
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
 
   db:
     container_name: sustoj-db
