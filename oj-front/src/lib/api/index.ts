@@ -32,3 +32,15 @@ export function createApiClient(customFetch?: typeof fetch) {
  * The default global API client instance for client-side use.
  */
 export const api = createApiClient();
+
+/**
+ * Normalizes internal S3 container endpoints to localhost URLs
+ * so they can be fetched/loaded correctly by the user's browser.
+ */
+export function formatS3Url(url?: string): string {
+	if (!url) return '';
+	if (url.startsWith('http://s3:9000')) {
+		return url.replace('http://s3:9000', 'http://localhost:9000');
+	}
+	return url;
+}

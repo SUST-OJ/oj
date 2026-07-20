@@ -18,9 +18,10 @@ import (
 )
 
 var (
-	s3Client   *s3.Client
-	bucketName string
-	s3Endpoint string
+	s3Client      *s3.Client
+	presignClient *s3.PresignClient
+	bucketName    string
+	s3Endpoint    string
 )
 
 // InitS3 initializes the S3 client using standard credentials and custom resolver for local dev testing.
@@ -52,6 +53,42 @@ func InitS3(endpoint, region, accessKey, secretKey, bName string) error {
 		o.UsePathStyle = true // Essential for local S3 providers like MinIO/RustFS
 	})
 
+	// To prevent SignatureDoesNotMatch errors due to Host header mismatch,
+	// the presigned URL must be signed using the public-facing endpoint (http://localhost:9000).
+	publicEndpoint := endpoint
+	if strings.Contains(endpoint, "s3:9000") {
+		publicEndpoint = strings.Replace(endpoint, "s3:9000", "localhost:9000", 1)
+	}
+
+	presignResolver := aws.EndpointResolverWithOptionsFunc(func(service, reg string, options ...interface{}) (aws.Endpoint, error) {
+		if service == s3.ServiceID {
+			return aws.Endpoint{
+				URL:           publicEndpoint,
+				SigningRegion: region,
+			}, nil
+		}
+		return aws.Endpoint{}, fmt.Errorf("unknown service: %s", service)
+	})
+
+	presignCfg, err := config.LoadDefaultConfig(context.TODO(),
+		config.WithRegion(region),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")),
+		config.WithEndpointResolverWithOptions(presignResolver),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to load S3 SDK config for presigned URLs: %w", err)
+	}
+
+	presignS3Client := s3.NewFromConfig(presignCfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+	})
+	presignClient = s3.NewPresignClient(presignS3Client)
+
+	// Ensure the bucket policy is removed so it remains private
+	_, _ = s3Client.DeleteBucketPolicy(context.TODO(), &s3.DeleteBucketPolicyInput{
+		Bucket: aws.String(bucketName),
+	})
+	
 	// Check if bucket exists, if not, create it
 	_, err = s3Client.HeadBucket(context.TODO(), &s3.HeadBucketInput{
 		Bucket: aws.String(bucketName),
@@ -77,6 +114,33 @@ func InitS3(endpoint, region, accessKey, secretKey, bName string) error {
 	}
 
 	return nil
+}
+
+// PresignFileURL generates a temporary presigned URL for a given stored S3 URL.
+// If the input is not a valid S3 URL or doesn't belong to our bucket, it returns the input as is.
+func PresignFileURL(ctx context.Context, rawURL string, expires time.Duration) (string, error) {
+	if s3Client == nil || presignClient == nil {
+		return rawURL, nil
+	}
+
+	// Stored URL format: http://s3:9000/sustoj-verifications/manual-verifications/...
+	// The prefix is "/<bucketName>/"
+	prefix := fmt.Sprintf("/%s/", bucketName)
+	idx := strings.Index(rawURL, prefix)
+	if idx == -1 {
+		return rawURL, nil
+	}
+
+	key := rawURL[idx+len(prefix):]
+	presignedReq, err := presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(bucketName),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(expires))
+	if err != nil {
+		return "", fmt.Errorf("failed to generate presigned URL: %w", err)
+	}
+
+	return presignedReq.URL, nil
 }
 
 // UploadFile uploads a file to the S3 bucket and returns its public URL.

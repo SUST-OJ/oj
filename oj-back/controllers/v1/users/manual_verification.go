@@ -214,13 +214,20 @@ func V1SubmitManualVerificationController(c *gin.Context) {
 		return
 	}
 
+	// Generate presigned URL for response
+	responsePhotoURL := photoURL
+	presignedURL, err := services.PresignFileURL(c.Request.Context(), photoURL, 15*time.Minute)
+	if err == nil {
+		responsePhotoURL = presignedURL
+	}
+
 	c.JSON(http.StatusCreated, v1_models.StatusResponse{
 		Success: true,
 		Data: v1_models.ManualVerification{
 			ID:             verificationID,
 			UserID:         user.ID,
 			StudentID:      studentID,
-			IDCardPhotoURL: photoURL,
+			IDCardPhotoURL: responsePhotoURL,
 			Status:         "pending",
 			CreatedAt:      now,
 			UpdatedAt:      now,
@@ -271,6 +278,13 @@ func V1GetMyManualVerificationController(c *gin.Context) {
 		return
 	}
 
+	for i := range verifications {
+		presignedURL, err := services.PresignFileURL(c.Request.Context(), verifications[i].IDCardPhotoURL, 15*time.Minute)
+		if err == nil {
+			verifications[i].IDCardPhotoURL = presignedURL
+		}
+	}
+
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data:    verifications,
@@ -315,6 +329,13 @@ func V1AdminListPendingVerificationsController(c *gin.Context) {
 			},
 		})
 		return
+	}
+
+	for i := range list {
+		presignedURL, err := services.PresignFileURL(c.Request.Context(), list[i].IDCardPhotoURL, 15*time.Minute)
+		if err == nil {
+			list[i].IDCardPhotoURL = presignedURL
+		}
 	}
 
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
