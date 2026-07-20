@@ -2855,7 +2855,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a paginated list of all users.",
+                "description": "Returns a paginated list of all users, with optional filtering by type and search query.",
                 "tags": [
                     "Admin Users"
                 ],
@@ -2877,6 +2877,22 @@
                         "schema": {
                             "type": "integer",
                             "default": 20
+                        }
+                    },
+                    {
+                        "description": "Filter by role (student, admin, problem_setter)",
+                        "name": "type",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Search query matching username or full name",
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],

@@ -26,11 +26,12 @@ func SetupV1UserRoutes(rg *gin.RouterGroup) {
 	users.POST("/verify-manual", users_ctrl.V1SubmitManualVerificationController)
 	users.GET("/verify-manual", users_ctrl.V1GetMyManualVerificationController)
 
+	users.GET("", v1_middlewares.RequireRoles(v1_models.UserTypeAdmin, v1_models.UserTypeProblemSetter), users_ctrl.V1ListUsersController)
+
 	// 2. Admin-only CRUD & verification endpoints
 	adminOnly := users.Group("")
 	adminOnly.Use(v1_middlewares.RequireRoles(v1_models.UserTypeAdmin))
 	{
-		adminOnly.GET("", users_ctrl.V1ListUsersController)
 		adminOnly.POST("", users_ctrl.V1CreateUserController)
 		adminOnly.GET("/:id", users_ctrl.V1GetUserByIDController)
 		adminOnly.PUT("/:id", users_ctrl.V1UpdateUserController)

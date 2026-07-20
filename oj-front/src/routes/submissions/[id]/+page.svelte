@@ -6,9 +6,13 @@
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 	import { Button, ButtonKind, StateMessageBox } from '$lib/components';
 	import { goto } from '$app/navigation';
+	import hljs from 'highlight.js';
+	import 'highlight.js/styles/github-dark.css';
 
 	// Router Params
 	const submissionId = $derived(sveltePage.params.id);
+
+	let highlightedCode = $state('');
 
 	// API Data States
 	let submission = $state<any>(null);
@@ -115,6 +119,26 @@
 	$effect(() => {
 		if (submissionId) {
 			loadSubmissionData(true);
+		}
+	});
+
+	// Trigger syntax highlighting when submission updates
+	$effect(() => {
+		if (submission?.source_code) {
+			const lang = submission.language || 'plaintext';
+			let hljsLang = lang.toLowerCase();
+			if (hljsLang === 'c' || hljsLang === 'cpp') {
+				hljsLang = 'cpp';
+			}
+			try {
+				const highlighted = hljs.highlight(submission.source_code, { language: hljsLang });
+				highlightedCode = highlighted.value;
+			} catch (e) {
+				console.warn('Failed to highlight syntax', e);
+				highlightedCode = submission.source_code;
+			}
+		} else {
+			highlightedCode = '';
 		}
 	});
 
@@ -300,7 +324,7 @@
 					<div class="relative overflow-hidden rounded-lg border border-[#232324] bg-[#101010] p-4">
 						<pre
 							class="max-h-[500px] overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre text-[#aaaaad] select-text md:text-sm"><code
-								>{submission.source_code}</code
+								class="hljs">{@html highlightedCode || submission.source_code}</code
 							></pre>
 					</div>
 				</div>
