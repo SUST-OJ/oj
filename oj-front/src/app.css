@@ -1,17 +1,23 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap');
 @import 'tailwindcss';
 
-* {
-    font-family: 'Inter', sans-serif;
+body, button, input, select, textarea {
+	font-family: 'Inter', sans-serif;
+}
+
+pre, code, kbd, samp, .font-mono {
+	font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @theme {
-    --color-primary: #EE964B;
-    --color-secondary: #F97738;
-    --color-background: #232323;
-    --color-background-secondary: #101010;
+	--color-primary: #ee964b;
+	--color-secondary: #f97738;
+	--color-background: #232323;
+	--color-background-secondary: #101010;
+	--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 body {
-    @apply bg-background-secondary text-white;
+	@apply bg-background-secondary text-white;
 }

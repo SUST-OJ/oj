@@ -40,7 +40,6 @@ func generateStudentVerificationOTP() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-
 // @Summary		Request Student Verification OTP
 // @Description	Sends a 6-digit OTP to the user's student email for verification. Requires authentication.
 // @Tags			Auth
@@ -246,7 +245,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	defer func() {
 		_ = tx.Rollback()
 	}()
- 
+
 	// Verify if the OTP exists, matches, is unused, is not expired, belongs to 'student_verification' purpose, and is bound to this user (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.EmailVerification
 	nowUTC := time.Now().UTC()
@@ -259,7 +258,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		FOR UPDATE
 	`
 	err = tx.Get(&otpRecord, otpQuery, studentEmailLower, nowUTC, user.ID)
- 
+
 	if err == nil && otpRecord.Attempts >= 5 {
 		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
 		_ = tx.Commit()
@@ -271,7 +270,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Secure constant-time comparison
 	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
@@ -283,7 +282,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 	}
 
 	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
- 
+
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
@@ -301,7 +300,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 			_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
 			_ = tx.Commit()
 		}
- 
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired student verification OTP submission attempt", "email", studentEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -321,7 +320,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 1. Update user
 	updateUserQuery := `
 		UPDATE "sustoj"."Users"
@@ -339,7 +338,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 2. Invalidate OTP
 	updateOTPQuery := `UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`
 	_, err = tx.Exec(updateOTPQuery, otpRecord.ID)
@@ -353,7 +352,7 @@ func V1VerifyStudentEmailController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Commit Transaction
 	err = tx.Commit()
 	if err != nil {

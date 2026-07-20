@@ -76,7 +76,6 @@ func generateEmailChangeOTP() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-
 // @Summary		Get Current User
 // @Description	Returns the currently authenticated user's profile.
 // @Tags			Users
@@ -424,7 +423,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Validate OTP (using FOR UPDATE to prevent TOCTOU race condition)
 	newEmailLower := strings.ToLower(req.Email)
 	nowUTC := time.Now().UTC()
@@ -438,7 +437,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		FOR UPDATE`,
 		newEmailLower, nowUTC, currentUser.ID,
 	)
- 
+
 	if err == nil && otpRecord.Attempts >= 5 {
 		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
 		_ = tx.Commit()
@@ -450,7 +449,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Secure constant-time comparison
 	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
@@ -462,7 +461,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 	}
 
 	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
- 
+
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
@@ -480,7 +479,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 			_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
 			_ = tx.Commit()
 		}
- 
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired email change OTP", "email", newEmailLower)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -496,7 +495,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	_, err = tx.Exec(
 		`UPDATE "sustoj"."Users" SET email = $1, updated_at = $2 WHERE id = $3`,
 		newEmailLower, nowUTC, currentUser.ID,
@@ -516,7 +515,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	_, err = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to invalidate email change OTP", "error", err)
@@ -526,7 +525,7 @@ func V1ConfirmEmailChangeController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	if err = tx.Commit(); err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to commit email change transaction", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -571,10 +570,10 @@ type DeleteMeRequest struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Param			request	body		DeleteMeRequest	true	"Password confirmation"
-// @Success		200	{object}	v1_models.StatusResponse
-// @Failure		400	{object}	v1_models.StatusResponse
-// @Failure		401	{object}	v1_models.StatusResponse
-// @Failure		500	{object}	v1_models.StatusResponse
+// @Success		200		{object}	v1_models.StatusResponse
+// @Failure		400		{object}	v1_models.StatusResponse
+// @Failure		401		{object}	v1_models.StatusResponse
+// @Failure		500		{object}	v1_models.StatusResponse
 // @Router			/v1/users/me [delete]
 func V1DeleteMeController(c *gin.Context) {
 	val, exists := c.Get("current_user")

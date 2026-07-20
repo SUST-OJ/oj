@@ -158,7 +158,6 @@ func RevokeOtherUserSessions(userID uuid.UUID, currentToken string) error {
 	return nil
 }
 
-
 // StartExpiredSessionCleanupWorker runs a background goroutine that periodically prunes expired sessions.
 func StartExpiredSessionCleanupWorker(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)

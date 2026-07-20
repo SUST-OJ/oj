@@ -40,7 +40,6 @@ func generateSecureOTP() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-
 // @Summary		Request Password Reset OTP
 // @Description	Sends a 6-digit OTP to the user's email if they are registered.
 // @Tags			Auth
@@ -189,7 +188,7 @@ func V1ResetPasswordController(c *gin.Context) {
 	}
 
 	db := database.GetDB()
- 
+
 	// Start a database transaction immediately to handle SELECT FOR UPDATE
 	tx, err := db.Beginx()
 	if err != nil {
@@ -205,7 +204,7 @@ func V1ResetPasswordController(c *gin.Context) {
 	defer func() {
 		_ = tx.Rollback()
 	}()
- 
+
 	// Verify if the OTP exists, matches, is unused, and is not expired (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.PasswordReset
 	nowUTC := time.Now().UTC()
@@ -218,7 +217,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		FOR UPDATE
 	`
 	err = tx.Get(&otpRecord, otpQuery, req.Email, nowUTC)
- 
+
 	if err == nil && otpRecord.Attempts >= 5 {
 		_, _ = tx.Exec(`UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`, otpRecord.ID)
 		_ = tx.Commit()
@@ -230,7 +229,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Secure constant-time comparison
 	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
@@ -242,7 +241,7 @@ func V1ResetPasswordController(c *gin.Context) {
 	}
 
 	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
- 
+
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
@@ -260,7 +259,7 @@ func V1ResetPasswordController(c *gin.Context) {
 			_, _ = tx.Exec(`UPDATE "sustoj"."PasswordResets" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
 			_ = tx.Commit()
 		}
- 
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired OTP submission attempt", "email", req.Email)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -280,7 +279,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Fetch user ID to revoke active sessions
 	var userID uuid.UUID
 	userQuery := `SELECT id FROM "sustoj"."Users" WHERE email = $1`
@@ -304,7 +303,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Hash the new password using Argon2id
 	hashedPassword, err := services.HashPassword(req.Password)
 	if err != nil {
@@ -317,7 +316,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 1. Update user password
 	updateUserQuery := `UPDATE "sustoj"."Users" SET password = $1, updated_at = $2 WHERE id = $3`
 	_, err = tx.Exec(updateUserQuery, hashedPassword, nowUTC, userID)
@@ -331,7 +330,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 2. Invalidate OTP
 	updateOTPQuery := `UPDATE "sustoj"."PasswordResets" SET used = true WHERE id = $1`
 	_, err = tx.Exec(updateOTPQuery, otpRecord.ID)
@@ -345,7 +344,7 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Commit Transaction
 	err = tx.Commit()
 	if err != nil {
@@ -358,13 +357,13 @@ func V1ResetPasswordController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 3. Revoke all active sessions for this user remotely (force re-login everywhere)
 	err = services.RevokeAllUserSessions(userID)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "failed to revoke active sessions after password reset", "error", err, "userID", userID)
 	}
- 
+
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data:    "Password reset successfully",

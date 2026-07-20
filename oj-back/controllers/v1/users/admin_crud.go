@@ -3,6 +3,7 @@ package users
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -45,12 +46,14 @@ type UserListResponse struct {
 }
 
 // @Summary		List All Users
-// @Description	Returns a paginated list of all users.
+// @Description	Returns a paginated list of all users, with optional filtering by type and search query.
 // @Tags			Admin Users
 // @Produce		json
 // @Security		BearerAuth
-// @Param			page	query		int	false	"Page number"				default(1)
-// @Param			limit	query		int	false	"Number of items per page"	default(20)
+// @Param			page	query		int		false	"Page number"				default(1)
+// @Param			limit	query		int		false	"Number of items per page"	default(20)
+// @Param			type	query		string	false	"Filter by role (student, admin, problem_setter)"
+// @Param			q		query		string	false	"Search query matching username or full name"
 // @Success		200		{object}	v1_models.StatusResponse{data=UserListResponse}
 // @Failure		500		{object}	v1_models.StatusResponse
 // @Router			/v1/users [get]
@@ -58,6 +61,8 @@ func V1ListUsersController(c *gin.Context) {
 	// Parse pagination query params
 	pageStr := c.DefaultQuery("page", "1")
 	limitStr := c.DefaultQuery("limit", "20")
+	typeFilter := c.Query("type")
+	searchQuery := c.Query("q")
 
 	page, err := strconv.Atoi(pageStr)
 	if err != nil || page < 1 {
@@ -72,14 +77,52 @@ func V1ListUsersController(c *gin.Context) {
 	offset := (page - 1) * limit
 	db := database.GetDB()
 
+	var conditions []string
+	var args []interface{}
+	argCount := 1
+
+	if typeFilter != "" {
+		conditions = append(conditions, fmt.Sprintf("type = $%d", argCount))
+		args = append(args, typeFilter)
+		argCount++
+	}
+
+	if searchQuery != "" {
+		conditions = append(conditions, fmt.Sprintf("(username ILIKE $%d OR full_name ILIKE $%d)", argCount, argCount+1))
+		args = append(args, "%"+searchQuery+"%", "%"+searchQuery+"%")
+		argCount += 2
+	}
+
+	whereClause := ""
+	if len(conditions) > 0 {
+		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var count int
+	countQuery := fmt.Sprintf(`SELECT COUNT(1) FROM "sustoj"."Users" %s`, whereClause)
+	err = db.Get(&count, countQuery, args...)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to query user count from DB", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
 	var users []v1_models.User
-	query := `
+	selectQuery := fmt.Sprintf(`
 		SELECT id, type, full_name, username, password, student_email, email, verified, created_at, updated_at
 		FROM "sustoj"."Users"
+		%s
 		ORDER BY created_at DESC
-		LIMIT $1 OFFSET $2
-	`
-	err = db.Select(&users, query, limit, offset)
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argCount, argCount+1)
+
+	selectArgs := append(args, limit, offset)
+	err = db.Select(&users, selectQuery, selectArgs...)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to query users from DB", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -90,10 +133,6 @@ func V1ListUsersController(c *gin.Context) {
 		})
 		return
 	}
-
-	var count int
-	countQuery := `SELECT COUNT(1) FROM "sustoj"."Users"`
-	_ = db.Get(&count, countQuery)
 
 	userResponses := make([]UserProfileResponse, len(users))
 	for i, u := range users {

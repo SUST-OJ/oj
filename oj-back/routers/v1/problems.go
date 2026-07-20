@@ -29,5 +29,9 @@ func SetupV1ProblemRoutes(rg *gin.RouterGroup) {
 		problems.GET("/:id/testcases", problems_ctrl.V1ListTestcasesController)
 		problems.GET("/:id/testcases/:testcase_id/file/:type", problems_ctrl.V1GetTestcaseFileController)
 		problems.DELETE("/:id/testcases/:testcase_id", problems_ctrl.V1DeleteTestcaseController)
+
+		// Checker endpoints
+		problems.GET("/:id/checker", problems_ctrl.V1GetProblemCheckerController)
+		problems.PUT("/:id/checker", problems_ctrl.V1UpdateProblemCheckerController)
 	}
 }
