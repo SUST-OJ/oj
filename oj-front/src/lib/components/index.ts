@@ -16,3 +16,6 @@ export { default as Anchor } from './UI/Anchor/Anchor.svelte';
 export { AnchorVariant } from './UI/Anchor/AnchorVariant';
 
 export { default as NavBar } from './UI/NavBar/NavBar.svelte';
+
+export { default as Heading } from './UI/Heading/Heading.svelte';
+export { default as Paginator } from './UI/Paginator/Paginator.svelte';

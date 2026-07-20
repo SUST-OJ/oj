@@ -8,12 +8,7 @@
 		children?: Snippet;
 	};
 
-	let {
-		level,
-		children,
-		class: class_name = '',
-		...rest
-	}: Props = $props();
+	let { level, children, class: class_name = '', ...rest }: Props = $props();
 
 	// Map string keys to match the 'level' type
 	const sizeMap: Record<Props['level'], string> = {
@@ -25,7 +20,9 @@
 		'6': 'text-[18.72px]'
 	};
 
-	let combinedClass = $derived(`${sizeMap[level]} tracking-tighter font-semibold ${class_name}`.trim());
+	let combinedClass = $derived(
+		`${sizeMap[level]} tracking-tighter font-semibold ${class_name}`.trim()
+	);
 </script>
 
 <svelte:element this={`h${level}`} class={combinedClass} {...rest}>

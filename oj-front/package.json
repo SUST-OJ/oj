@@ -11,7 +11,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
-		"format": "prettier --write ."
+		"format": "prettier --write .",
+		"gen-api": "mkdir -p src/lib/api && swagger2openapi --patch -o src/lib/api/openapi.json ../oj-back/docs/swagger.json && openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^2.0.4",
@@ -25,17 +26,20 @@
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.20.0",
 		"globals": "^17.4.0",
-		"prettier": "^3.9.5",
+		"openapi-typescript": "^7.13.0",
+		"prettier": "^3.8.1",
 		"prettier-plugin-svelte": "^3.5.1",
 		"prettier-plugin-tailwindcss": "^0.7.2",
 		"svelte": "^5.55.2",
-		"svelte-check": "^4.7.3",
+		"svelte-check": "^4.4.6",
+		"swagger2openapi": "^7.0.8",
 		"tailwindcss": "^4.2.2",
 		"typescript": "^6.0.2",
 		"typescript-eslint": "^8.58.1",
 		"vite": "^8.1.5"
 	},
 	"dependencies": {
-		"@squircle-js/svelte": "^0.1.0"
+		"@squircle-js/svelte": "^0.1.0",
+		"openapi-fetch": "^0.17.0"
 	}
 }

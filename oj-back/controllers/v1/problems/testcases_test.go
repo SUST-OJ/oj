@@ -657,15 +657,21 @@ func TestOrphanedS3CleanupWorker(t *testing.T) {
 
 	// Start worker with a short interval
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	services.StartOrphanedS3CleanupWorker(ctx, 20*time.Millisecond)
 
-	// Wait for the worker ticker to fire and execute the cleanup
-	time.Sleep(100 * time.Millisecond)
-	cancel() // Stop the background worker
+	// Verify the S3 file is eventually deleted (poll with timeout)
+	success := false
+	for i := 0; i < 50; i++ {
+		time.Sleep(50 * time.Millisecond)
+		_, err = services.DownloadFile(context.Background(), s3Key)
+		if err != nil {
+			success = true
+			break
+		}
+	}
 
-	// Verify the S3 file is now successfully deleted
-	_, err = services.DownloadFile(context.Background(), s3Key)
-	if err == nil {
+	if !success {
 		t.Errorf("expected S3 file to be deleted by background cleanup worker, but it still exists")
 	}
 }

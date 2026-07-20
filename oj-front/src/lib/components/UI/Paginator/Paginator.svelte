@@ -1,14 +1,14 @@
 <script lang="ts">
-	import {Button, ButtonKind} from "$lib/components";
+	import { Button, ButtonKind } from '$lib/components';
 
-    type Props = {
+	type Props = {
 		class?: string;
 		current: number;
-        end: number;
-	}
+		end: number;
+	};
 
 	function range3(start: number, end: number) {
-		return [...Array(Math.min(end - start + 1, 3)).keys()].map(i => i + start);
+		return [...Array(Math.min(end - start + 1, 3)).keys()].map((i) => i + start);
 	}
 
 	let { class: class_name, current = $bindable(), end }: Props = $props();
@@ -30,12 +30,14 @@
 	{/if}
 	{#each range3(current, end) as page}
 		<Button
-				class={`${current === page && 'bg-secondary! text-white!'}`}
-				onclick={() => current = page} kind={ButtonKind.SECONDARY_BORDERLESS}>{page}</Button>
+			class={`${current === page && 'bg-secondary! text-white!'}`}
+			onclick={() => (current = page)}
+			kind={ButtonKind.SECONDARY_BORDERLESS}>{page}</Button
+		>
 	{/each}
-	{#if end > 3 && (current <= end - 3)}
+	{#if end > 3 && current <= end - 3}
 		<p class="text-primary px-4 py-2 font-medium">...</p>
-		<Button onclick={() => current = end} kind={ButtonKind.SECONDARY_BORDERLESS}>{end}</Button>
+		<Button onclick={() => (current = end)} kind={ButtonKind.SECONDARY_BORDERLESS}>{end}</Button>
 	{/if}
 	<Button onclick={next}>Next</Button>
 </div>

@@ -44,7 +44,6 @@ func generateSignupOTP() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-
 // @Summary		Request Signup OTP
 // @Description	Sends a 6-digit OTP to the provided email for signup verification.
 // @Tags			Auth
@@ -270,7 +269,7 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Verify if the signup OTP exists, matches, is unused, and is not expired (using FOR UPDATE to prevent TOCTOU race condition)
 	var otpRecord v1_models.EmailVerification
 	nowUTC := time.Now().UTC()
@@ -283,7 +282,7 @@ func V1SignupController(c *gin.Context) {
 		FOR UPDATE
 	`
 	err = tx.Get(&otpRecord, otpQuery, req.Email, nowUTC)
- 
+
 	if err == nil && otpRecord.Attempts >= 5 {
 		_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`, otpRecord.ID)
 		_ = tx.Commit()
@@ -295,7 +294,7 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Secure constant-time comparison
 	hashedSubmitted := hashOTP(req.OTP)
 	var dbOTP string
@@ -307,7 +306,7 @@ func V1SignupController(c *gin.Context) {
 	}
 
 	otpMatches := subtle.ConstantTimeCompare([]byte(hashedSubmitted), []byte(dbOTP)) == 1
- 
+
 	if err != nil || !otpMatches {
 		if err == nil {
 			newAttempts := otpRecord.Attempts + 1
@@ -325,7 +324,7 @@ func V1SignupController(c *gin.Context) {
 			_, _ = tx.Exec(`UPDATE "sustoj"."EmailVerifications" SET attempts = $1 WHERE id = $2`, newAttempts, otpRecord.ID)
 			_ = tx.Commit()
 		}
- 
+
 		if err == nil || errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(c.Request.Context(), "invalid or expired signup OTP submission attempt", "email", req.Email)
 			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
@@ -345,7 +344,7 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Hash the password using Argon2id
 	hashedPassword, err := services.HashPassword(req.Password)
 	if err != nil {
@@ -358,11 +357,11 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	userID := uuid.New()
 	userType := v1_models.UserTypeStudent // Public signup defaults to student
 	verified := false                     // Not verified yet as student
- 
+
 	// 1. Insert user
 	insertQuery := `
 		INSERT INTO "sustoj"."Users" (id, type, full_name, username, password, student_email, email, verified, created_at, updated_at)
@@ -394,7 +393,7 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// 2. Invalidate signup OTP
 	updateOTPQuery := `UPDATE "sustoj"."EmailVerifications" SET used = true WHERE id = $1`
 	_, err = tx.Exec(updateOTPQuery, otpRecord.ID)
@@ -408,7 +407,7 @@ func V1SignupController(c *gin.Context) {
 		})
 		return
 	}
- 
+
 	// Commit Transaction
 	err = tx.Commit()
 	if err != nil {
