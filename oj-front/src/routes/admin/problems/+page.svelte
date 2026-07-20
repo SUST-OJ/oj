@@ -121,10 +121,10 @@
 		if (nameFilter && !p.title.toLowerCase().includes(nameFilter.toLowerCase())) {
 			return false;
 		}
-		// Author filter (in our DB schema setters aren't directly nested in problems payload, mock filter)
+		// Author filter
 		if (authorFilter) {
 			const authLower = authorFilter.toLowerCase();
-			if (authLower !== 'admin' && authLower !== 'nahdi51') return false; // simple demo filter matching screenshots
+			if (p.author && !p.author.toLowerCase().includes(authLower)) return false;
 		}
 		// Tags filter
 		if (tagFilter) {

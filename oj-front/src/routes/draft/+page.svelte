@@ -35,7 +35,6 @@
 	let memoryLimit = $state(256);
 	let timeLimit = $state(1.0);
 	let tagsInput = $state('');
-	let difficulty = $state<'easy' | 'medium' | 'hard'>('medium');
 	let status = $state<'draft' | 'pending' | 'published'>('draft');
 
 	// Testcase state
@@ -134,7 +133,6 @@
 		memoryLimit = 256;
 		timeLimit = 1.0;
 		tagsInput = '';
-		difficulty = 'medium';
 		status = 'draft';
 		testcases = [];
 		checkerName = 'Custom Checker';
@@ -170,13 +168,7 @@
 				exampleOutput = prob.example_output || '';
 				memoryLimit = prob.memory_limit ?? 256;
 				timeLimit = prob.time_limit ?? 1.0;
-				const DIFF_TAGS = ['easy', 'medium', 'hard'];
-				const lowerTags = (prob.tags || []).map((t: string) => t.toLowerCase());
-				if (lowerTags.includes('easy')) difficulty = 'easy';
-				else if (lowerTags.includes('hard')) difficulty = 'hard';
-				else difficulty = 'medium';
-				const otherTags = (prob.tags || []).filter((t: string) => !DIFF_TAGS.includes(t.toLowerCase()));
-				tagsInput = otherTags.join(', ');
+				tagsInput = prob.tags ? prob.tags.join(', ') : '';
 				status = prob.status as any;
 			}
 
@@ -230,14 +222,10 @@
 		errorMessage = '';
 		successMessage = '';
 
-		const DIFF_TAGS = ['easy', 'medium', 'hard'];
-		const finalTags = [
-			...tagsInput
-				.split(',')
-				.map((t) => t.trim())
-				.filter((t) => Boolean(t) && !DIFF_TAGS.includes(t.toLowerCase())),
-			difficulty
-		];
+		const finalTags = tagsInput
+			.split(',')
+			.map((t) => t.trim())
+			.filter(Boolean);
 
 		const nextStatus = changeStatus || status;
 		const fullStatement = assembleStatement(statement, inputFormat, outputFormat);
@@ -744,32 +732,13 @@
 								</div>
 							</div>
 
-							<!-- Difficulty -->
-							<div class="flex flex-col gap-2">
-								<label class="text-xs font-bold text-[#89898b]">Difficulty</label>
-								<div class="flex rounded-xl overflow-hidden border-2 border-[#333334] bg-[#1b1b1c]">
-									{#each [{ value: 'easy', label: 'Easy', color: 'text-emerald-400', active: 'bg-emerald-500/20 border-emerald-500 text-emerald-300' }, { value: 'medium', label: 'Medium', color: 'text-yellow-400', active: 'bg-yellow-500/20 border-yellow-500 text-yellow-300' }, { value: 'hard', label: 'Hard', color: 'text-red-400', active: 'bg-red-500/20 border-red-500 text-red-300' }] as opt}
-										<button
-											type="button"
-											onclick={() => (difficulty = opt.value as typeof difficulty)}
-											class="flex-1 py-2.5 text-sm font-semibold transition-all duration-200 border-2 -m-0.5
-												{difficulty === opt.value
-													? opt.active
-													: 'border-transparent text-[#89898b] hover:text-white'}"
-										>
-											{opt.label}
-										</button>
-									{/each}
-								</div>
-							</div>
-
 							<!-- Tags -->
 							<div class="flex flex-col gap-2">
 								<label for="draftTags" class="text-xs font-bold text-[#89898b]">Tags (comma separated)</label>
 								<input
 									id="draftTags"
 									type="text"
-									placeholder="e.g. math, dynamic-programming, graphs"
+									placeholder="e.g. easy, math, dynamic-programming"
 									bind:value={tagsInput}
 									class="rounded-xl border-2 border-[#333334] bg-[#1b1b1c] px-4 py-2.5 text-sm outline-none focus:border-orange-500 transition-colors"
 								/>

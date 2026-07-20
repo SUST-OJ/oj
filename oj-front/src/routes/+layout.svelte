@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import './layout.css';
-
+	import favicon from '$lib/assets/favicon.svg';
 	import { Footer, NavBar } from '$lib/components';
 	import { onMount } from 'svelte';
 	import { authState } from '$lib/api/auth.svelte';
@@ -13,7 +13,7 @@
 	});
 </script>
 
-<svelte:head><link rel="icon" href="/favicon.png" type="image/png" /></svelte:head>
+<svelte:head><link rel="icon" href={favicon} /></svelte:head>
 <div class="relative flex min-h-screen flex-col">
 	<NavBar />
 	<div class="flex flex-1 flex-col items-center justify-center">

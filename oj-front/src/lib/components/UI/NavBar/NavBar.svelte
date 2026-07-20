@@ -44,6 +44,7 @@
 		<div class="flex items-center gap-6">
 			<a href="/"><img class="w-16 cursor-pointer" src={LogoFull} alt="Logo" /></a>
 			<div class="flex gap-6">
+				<Anchor href="/" text="Contests" variant={AnchorVariant.ORANGE} />
 				<Anchor href="/problems" text="Problems" variant={AnchorVariant.ORANGE} />
 			</div>
 		</div>

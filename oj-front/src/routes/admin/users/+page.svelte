@@ -21,8 +21,6 @@
 	let nameFilter = $state('');
 	let roleFilter = $state<'any' | 'student' | 'problem_setter' | 'admin'>('any');
 
-	// Banned users tracking in-memory (to mock the ban functionality dynamically)
-	let bannedUsernames = $state(new Set<string>());
 
 	// Modals controls
 	let activeUserModal = $state<any>(null);
@@ -191,17 +189,6 @@
 		}
 	}
 
-	function toggleBan(username: string) {
-		if (bannedUsernames.has(username)) {
-			bannedUsernames.delete(username);
-			showToast(`User @${username} unbanned.`);
-		} else {
-			bannedUsernames.add(username);
-			showToast(`User @${username} banned in-memory.`);
-		}
-		activeUserModal = null;
-		activeVerifModal = null;
-	}
 
 	function getInitials(name?: string, username?: string): string {
 		if (name && name.trim()) {
@@ -239,8 +226,7 @@
 		<p class="text-sm text-[#89898b]">Review student verification requests, manage permissions, and supervise registered accounts.</p>
 	</div>
 
-	<!-- Stats Metrics Grid -->
-	<div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+	<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
 		<div class="flex flex-col gap-3 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md transition-all hover:border-orange-500/20">
 			<span class="text-xs font-bold text-[#89898b] uppercase tracking-wider">Total Population</span>
 			<div class="flex items-baseline gap-2">
@@ -254,14 +240,6 @@
 			<div class="flex items-baseline gap-2">
 				<span class="text-3xl font-extrabold text-yellow-500">{verifications.length}</span>
 				<span class="text-xs text-[#89898b]">pending reviews</span>
-			</div>
-		</div>
-
-		<div class="flex flex-col gap-3 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md transition-all hover:border-red-500/20">
-			<span class="text-xs font-bold text-[#89898b] uppercase tracking-wider">Supervision Penalties</span>
-			<div class="flex items-baseline gap-2">
-				<span class="text-3xl font-extrabold text-red-400">{bannedUsernames.size}</span>
-				<span class="text-xs text-[#89898b]">banned accounts</span>
 			</div>
 		</div>
 	</div>
@@ -370,9 +348,7 @@
 										{/if}
 									</td>
 									<td class="px-6 py-4">
-										{#if bannedUsernames.has(user.username)}
-											<span class="rounded-lg bg-red-950/30 border border-red-500/10 px-2.5 py-1 text-[10px] font-bold text-red-400">Banned</span>
-										{:else if user.verified}
+										{#if user.verified}
 											<span class="rounded-lg bg-emerald-950/30 border border-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-400">✓ Verified</span>
 										{:else}
 											<span class="rounded-lg bg-yellow-950/30 border border-yellow-500/10 px-2.5 py-1 text-[10px] font-bold text-yellow-400">Unverified</span>
@@ -416,9 +392,7 @@
 										{:else}
 											<span class="rounded-lg bg-[#232324] border border-[#2a2a2b] px-2 py-0.5 text-[9px] font-bold text-[#aaaaad]">Student</span>
 										{/if}
-										{#if bannedUsernames.has(user.username)}
-											<span class="rounded-lg bg-red-950/30 border border-red-500/10 px-2 py-0.5 text-[9px] font-bold text-red-400">Banned</span>
-										{:else if user.verified}
+										{#if user.verified}
 											<span class="rounded-lg bg-emerald-950/30 border border-emerald-500/10 px-2 py-0.5 text-[9px] font-bold text-emerald-400">✓ Verified</span>
 										{:else}
 											<span class="rounded-lg bg-yellow-950/30 border border-yellow-500/10 px-2 py-0.5 text-[9px] font-bold text-yellow-400">Unverified</span>
@@ -663,14 +637,6 @@
 				</button>
 
 				<div class="flex items-center gap-3">
-					<button
-						type="button"
-						onclick={() => toggleBan(activeUserModal.username)}
-						class="flex-1 rounded-xl bg-red-950/20 hover:bg-red-600 border border-red-500/20 py-3 text-xs font-extrabold text-red-400 hover:text-white transition-all cursor-pointer"
-					>
-						{bannedUsernames.has(activeUserModal.username) ? 'Unban Account' : 'Ban Account'}
-					</button>
-
 					<button
 						type="button"
 						onclick={() => handleDeleteUser(activeUserModal.id, activeUserModal.username)}

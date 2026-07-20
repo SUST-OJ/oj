@@ -101,6 +101,9 @@ func main() {
 	defer cleanupCancel()
 	services.StartExpiredSessionCleanupWorker(cleanupCtx, 1*time.Hour)
 	services.StartOrphanedS3CleanupWorker(cleanupCtx, 1*time.Hour)
+	
+	// Start background worker to republish stale PENDING submissions to RabbitMQ
+	services.StartStaleSubmissionsRecoveryWorker(cleanupCtx, 1*time.Minute, 5*time.Minute)
 
 	// Initialize Unified Telemetry (Traces + Logs direct to OTel)
 	log.Println("Setting up telemetry...")
