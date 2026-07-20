@@ -1,0 +1,104 @@
+<script lang="ts">
+	import { authState } from '$lib/api/auth.svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { LogoFull } from '$lib/assets';
+
+	let { children } = $props();
+
+	// Redirect unauthorized users (Only admins and problem setters allowed)
+	$effect(() => {
+		if (authState.initialized) {
+			if (!authState.user) {
+				goto('/login');
+			} else if (authState.user.type !== 'admin' && authState.user.type !== 'problem_setter') {
+				goto('/');
+			}
+		}
+	});
+
+	async function handleSignout() {
+		await authState.signout();
+		goto('/login');
+	}
+
+	let activeRoute = $derived(page.url.pathname);
+</script>
+
+{#if !authState.initialized}
+	<div class="fixed inset-0 z-[10000] flex items-center justify-center bg-[#101010] text-white">
+		<svg
+			class="h-10 w-10 animate-spin text-orange-500"
+			xmlns="http://www.w3.org/2000/svg"
+			fill="none"
+			viewBox="0 0 24 24"
+		>
+			<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+			></circle>
+			<path
+				class="opacity-75"
+				fill="currentColor"
+				d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+			></path>
+		</svg>
+	</div>
+{:else if authState.user && (authState.user.type === 'admin' || authState.user.type === 'problem_setter')}
+	<div class="fixed inset-0 z-[999] flex bg-[#101010] text-white font-sans">
+		<!-- Sidebar -->
+		<aside class="flex w-72 flex-col justify-between border-r border-[#333334] bg-[#101010] p-6 shrink-0 font-sans">
+			<div class="flex flex-col gap-8">
+				<!-- Brand Header -->
+				<div class="flex items-center gap-3">
+					<img class="w-10" src={LogoFull} alt="SUST OJ Logo" />
+					<div class="flex flex-col">
+						<span class="text-sm font-bold tracking-wider text-orange-500 uppercase">SUST OJ</span>
+						<span class="text-[11px] text-[#89898b] font-medium">Setter Workspace</span>
+					</div>
+				</div>
+
+				<!-- Navigation Menu -->
+				<nav class="flex flex-col gap-2">
+					<a
+						href="/setter"
+						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute === '/setter'
+							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
+							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
+					>
+						<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z"></path>
+						</svg>
+						Setter Dashboard
+					</a>
+				</nav>
+			</div>
+
+			<!-- Footer links -->
+			<div class="flex flex-col gap-3 border-t border-[#333334] pt-4">
+				<a
+					href="/"
+					class="flex items-center gap-2.5 px-2 py-1 text-xs font-semibold text-[#89898b] transition-colors hover:text-white"
+				>
+					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+					</svg>
+					Go back to homepage
+				</a>
+				<button
+					type="button"
+					onclick={handleSignout}
+					class="flex items-center gap-2.5 px-2 py-1 text-left text-xs font-semibold text-red-400 transition-colors hover:text-red-300 cursor-pointer"
+				>
+					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+					</svg>
+					Log out
+				</button>
+			</div>
+		</aside>
+
+		<!-- Main Workspace Area -->
+		<main class="flex-1 bg-[#101010] p-8 overflow-y-auto">
+			{@render children()}
+		</main>
+	</div>
+{/if}

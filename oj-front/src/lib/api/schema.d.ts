@@ -2562,7 +2562,7 @@ export interface paths {
         };
         /**
          * List All Users
-         * @description Returns a paginated list of all users.
+         * @description Returns a paginated list of all users, with optional filtering by type and search query.
          */
         get: {
             parameters: {
@@ -2571,6 +2571,10 @@ export interface paths {
                     page?: number;
                     /** @description Number of items per page */
                     limit?: number;
+                    /** @description Filter by role (student, admin, problem_setter) */
+                    type?: string;
+                    /** @description Search query matching username or full name */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
