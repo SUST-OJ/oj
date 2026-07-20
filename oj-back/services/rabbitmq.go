@@ -122,3 +122,59 @@ func PublishSubmission(problemID, submissionID uuid.UUID) error {
 	slog.Info("successfully published submission to rabbitmq", "submissionID", submissionID, "problemID", problemID)
 	return nil
 }
+
+// StartStaleSubmissionsRecoveryWorker runs a background goroutine that periodically finds
+// PENDING submissions that are older than a given threshold and republishes them to RabbitMQ.
+// This ensures that submissions are not lost if RabbitMQ was temporarily down when they were created.
+func StartStaleSubmissionsRecoveryWorker(ctx context.Context, interval time.Duration, threshold time.Duration) {
+	ticker := time.NewTicker(interval)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				db := database.GetDB()
+				if db == nil {
+					continue
+				}
+
+				// Find submissions that have been PENDING for longer than the threshold
+				cutoff := time.Now().UTC().Add(-threshold)
+				query := `
+					SELECT id, problem_id 
+					FROM "sustoj"."Submissions" 
+					WHERE verdict = 'PENDING' AND created_at < $1
+				`
+				rows, err := db.Queryx(query, cutoff)
+				if err != nil {
+					slog.Error("failed to query stale submissions", "error", err)
+					continue
+				}
+
+				var count int
+				for rows.Next() {
+					var id, problemID uuid.UUID
+					if err := rows.Scan(&id, &problemID); err != nil {
+						slog.Error("failed to scan stale submission row", "error", err)
+						continue
+					}
+
+					// Republish to RabbitMQ
+					if err := PublishSubmission(problemID, id); err != nil {
+						slog.Error("failed to republish stale submission to RabbitMQ", "error", err, "submissionID", id)
+					} else {
+						count++
+					}
+				}
+				rows.Close()
+
+				if count > 0 {
+					slog.Info("republished stale submissions to RabbitMQ", "count", count)
+				}
+			case <-ctx.Done():
+				slog.Info("stale submissions recovery worker stopping")
+				return
+			}
+		}
+	}()
+}
