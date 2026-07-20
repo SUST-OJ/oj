@@ -63,7 +63,11 @@ pub fn evaluate_result(
     fs::copy(input_path, &run_input)?;
 
     let run_expected = build_dir.join("expected.txt");
-    fs::copy(expected_output_path, &run_expected)?;
+    if expected_output_path.exists() {
+        fs::copy(expected_output_path, &run_expected)?;
+    } else {
+        fs::write(&run_expected, "")?;
+    }
 
     // Determine command to run checker inside sandbox
     let rootfs = ensure_container_mounted(config, checker_lang)?;
