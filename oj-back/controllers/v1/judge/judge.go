@@ -463,3 +463,172 @@ func V1JudgeSetFinalStatusController(c *gin.Context) {
 		Data:    "Submission final status recorded successfully",
 	})
 }
+
+// JudgeProblemLimitsResponse represents the limits of a problem returned to the judge server.
+type JudgeProblemLimitsResponse struct {
+	ID          uuid.UUID `json:"id" db:"id"`
+	TimeLimit   float64   `json:"time_limit" db:"time_limit"`   // in seconds
+	MemoryLimit float64   `json:"memory_limit" db:"memory_limit"` // in MB
+}
+
+// @Summary		Get Problem Limits (Judge Only)
+// @Description	Returns a problem's execution limits (time and memory). Restricted strictly to authorized judge servers.
+// @Tags			Judge
+// @Produce		json
+// @Param			X-Judge-Server-Secret	header		string	true	"Judge Server Secret Key"
+// @Param			id						path		string	true	"Problem ID"
+// @Success		200						{object}	v1_models.StatusResponse{data=JudgeProblemLimitsResponse}
+// @Failure		400						{object}	v1_models.StatusResponse
+// @Failure		401						{object}	v1_models.StatusResponse
+// @Failure		404						{object}	v1_models.StatusResponse
+// @Failure		500						{object}	v1_models.StatusResponse
+// @Router			/v1/judge/problems/{id} [get]
+func V1JudgeGetProblemLimitsController(c *gin.Context) {
+	problemIDStr := c.Param("id")
+	problemID, err := uuid.Parse(problemIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid problem ID",
+			},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	// Verify problem exists and query limits
+	var limits JudgeProblemLimitsResponse
+	err = db.Get(
+		&limits,
+		`SELECT id, time_limit, memory_limit FROM "sustoj"."Problems" WHERE id = $1`,
+		problemID,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Problem not found",
+				},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "judge failed to query problem limits", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    limits,
+	})
+}
+
+// JudgeCheckerResponse represents the checker details returned to the judge server.
+type JudgeCheckerResponse struct {
+	ID         uuid.UUID              `json:"id" db:"id"`
+	Name       string                 `json:"name" db:"name"`
+	SourceCode string                 `json:"source_code" db:"source_code"`
+	Language   v1_models.ProgLanguage `json:"language" db:"language"`
+	IsDefault  bool                   `json:"is_default" db:"is_default"`
+}
+
+// @Summary		Get Problem Checker (Judge Only)
+// @Description	Returns the custom checker details for a problem. Restricted strictly to authorized judge servers.
+// @Tags			Judge
+// @Produce		json
+// @Param			X-Judge-Server-Secret	header		string	true	"Judge Server Secret Key"
+// @Param			id						path		string	true	"Problem ID"
+// @Success		200						{object}	v1_models.StatusResponse{data=JudgeCheckerResponse}
+// @Failure		400						{object}	v1_models.StatusResponse
+// @Failure		401						{object}	v1_models.StatusResponse
+// @Failure		404						{object}	v1_models.StatusResponse
+// @Failure		500						{object}	v1_models.StatusResponse
+// @Router			/v1/judge/problems/{id}/checker [get]
+func V1JudgeGetProblemCheckerController(c *gin.Context) {
+	problemIDStr := c.Param("id")
+	problemID, err := uuid.Parse(problemIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid problem ID",
+			},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	// Verify problem exists and query checker_id
+	var checkerID *uuid.UUID
+	err = db.Get(&checkerID, `SELECT checker_id FROM "sustoj"."Problems" WHERE id = $1`, problemID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Problem not found",
+				},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "judge failed to query problem checker_id", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	if checkerID == nil {
+		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Problem uses the default checker",
+			},
+		})
+		return
+	}
+
+	var checker JudgeCheckerResponse
+	err = db.Get(
+		&checker,
+		`SELECT id, name, source_code, language, is_default FROM "sustoj"."Checker" WHERE id = $1`,
+		*checkerID,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Checker not found",
+				},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "judge failed to query checker record", "error", err, "checkerID", *checkerID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    checker,
+	})
+}
+

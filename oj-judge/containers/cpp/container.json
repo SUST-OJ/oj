@@ -1,0 +1,8 @@
+{
+  "name": "cpp",
+  "compile_cmd": ["/usr/bin/g++", "-O3", "/app/solution.cpp", "-o", "/app/solution"],
+  "run_cmd": ["/app/solution"],
+  "source_file": "solution.cpp",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin"]
+}

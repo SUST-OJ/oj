@@ -1,0 +1,16 @@
+services:
+  judge:
+    container_name: sustoj-judge-dev
+    build:
+      context: ..
+      dockerfile: oj-judge/Dockerfile
+    privileged: true
+    restart: always
+    environment:
+      - BACKEND_URL=http://app:3437
+      - JUDGE_SECRET=judgesecret
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+      - RUST_LOG=info
+    depends_on:
+      - rabbitmq
+      - app

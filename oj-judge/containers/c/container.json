@@ -1,0 +1,8 @@
+{
+  "name": "c",
+  "compile_cmd": ["/usr/bin/gcc", "-O3", "/app/solution.c", "-o", "/app/solution"],
+  "run_cmd": ["/app/solution"],
+  "source_file": "solution.c",
+  "read_only_root": true,
+  "copy_dirs": ["/usr", "/lib", "/bin", "/lib64", "/etc", "/sbin"]
+}

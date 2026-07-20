@@ -1,3 +1,4 @@
 include:
   - path: oj-back/dev.compose.yml
   - path: oj-front/dev.compose.yml
+  - path: oj-judge/dev.compose.yml
