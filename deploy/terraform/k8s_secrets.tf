@@ -29,8 +29,9 @@ resource "kubernetes_secret" "sustoj_secrets" {
     JUDGE_SERVER_SECRET = random_password.judge_secret.result
 
     # S3 Spaces Credentials (These must be provided via terraform.tfvars since DO API keys are account-level)
-    S3_ACCESS_KEY = var.spaces_access_key
-    S3_SECRET_KEY = var.spaces_secret_key
+    S3_ACCESS_KEY  = var.spaces_access_key
+    S3_SECRET_KEY  = var.spaces_secret_key
+    S3_BUCKET_NAME = digitalocean_spaces_bucket.sustoj_assets.name
 
     # SMTP Credentials (To be filled by you via variables)
     SMTP_HOST     = var.smtp_host
