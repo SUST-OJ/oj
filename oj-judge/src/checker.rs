@@ -115,6 +115,9 @@ pub fn evaluate_result(
 
     match sandbox_res {
         Ok(res) => {
+            if let Some(sandbox_err) = res.sandbox_error {
+                return Err(anyhow::anyhow!("Checker sandbox setup error: {}", sandbox_err));
+            }
             let checker_msg = if !res.stderr.is_empty() {
                 res.stderr.trim().to_string()
             } else if !res.stdout.is_empty() {

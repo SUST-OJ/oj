@@ -41,6 +41,9 @@ pub fn compile_in_container(
 
     match compile_res {
         Ok(res) => {
+            if let Some(sandbox_err) = res.sandbox_error {
+                return Err(format!("Sandbox setup error: {}", sandbox_err));
+            }
             if res.exit_status_code != 0 {
                 let err_msg = if !res.stderr.is_empty() {
                     res.stderr

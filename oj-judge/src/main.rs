@@ -321,7 +321,9 @@ async fn process_submission(
                 let time_ms = res.elapsed_cpu_time as i64;
                 let mem_bytes = res.peak_memory_usage as i64;
 
-                let (tc_verdict, tc_msg) = if res.time_limit_exceeded {
+                let (tc_verdict, tc_msg) = if let Some(sandbox_err) = &res.sandbox_error {
+                    ("IE".to_string(), format!("Sandbox Setup Error: {}", sandbox_err))
+                } else if res.time_limit_exceeded {
                     ("TLE".to_string(), "Time Limit Exceeded".to_string())
                 } else if res.memory_limit_exceeded {
                     ("MLE".to_string(), "Memory Limit Exceeded".to_string())
