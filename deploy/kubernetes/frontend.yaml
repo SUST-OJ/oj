@@ -33,7 +33,7 @@ spec:
         - name: PORT
           value: "3000"
         - name: PUBLIC_API_URL
-          value: "http://sustoj.axcerus.com/api"
+          value: "https://sustoj.axcerus.com/api"
 ---
 apiVersion: v1
 kind: Service
