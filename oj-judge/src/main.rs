@@ -97,8 +97,6 @@ async fn main() -> Result<()> {
     fs::create_dir_all("/tmp/judge_build")?;
     fs::create_dir_all("/tmp/judge_run")?;
 
-    // Populate container rootfs directories from container.json configs
-    container::populate_containers_rootfs(&config)?;
 
     // Connect to RabbitMQ
     // Connect to RabbitMQ with retries
@@ -280,7 +278,6 @@ async fn process_submission(
     let mut max_memory_usage = 0i64;
     let mut final_verdict = "AC".to_string();
 
-    let rootfs = config.get_container_rootfs(&sub_data.language);
 
     // 8. Iterate and evaluate testcases
     for tc in &testcases {
@@ -308,7 +305,7 @@ async fn process_submission(
 
         // Run user solution in custom container rootfs
         let run_result = sandbox::run_in_sandbox(
-            &rootfs,
+            &container_cfg,
             &container_cfg.run_cmd[0],
             container_cfg.run_cmd.clone(),
             stdin_content,

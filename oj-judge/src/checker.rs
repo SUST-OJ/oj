@@ -1,8 +1,7 @@
 use crate::backend::CheckerData;
 use crate::config::Config;
-use crate::container::ensure_container_mounted;
 use crate::sandbox::run_in_sandbox;
-use anyhow::{Result};
+use anyhow::{Context, Result};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -70,7 +69,7 @@ pub fn evaluate_result(
     }
 
     // Determine command to run checker inside sandbox
-    let rootfs = ensure_container_mounted(config, checker_lang)?;
+    let checker_container_cfg = config.load_container_config(checker_lang).context("Failed to load checker container config")?;
     let exec_path: String;
     let exec_args: Vec<String>;
 
@@ -103,7 +102,7 @@ pub fn evaluate_result(
 
     // Run checker inside sandbox
     let sandbox_res = run_in_sandbox(
-        &rootfs,
+        &checker_container_cfg,
         &exec_path,
         exec_args,
         String::new(),

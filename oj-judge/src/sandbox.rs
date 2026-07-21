@@ -3,8 +3,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use crate::config::ContainerConfig;
+
 pub fn run_in_sandbox(
-    rootfs: &Path,
+    container_cfg: &ContainerConfig,
     executable_path: &str,
     executable_args: Vec<String>,
     stdin: String,
@@ -64,6 +66,14 @@ pub fn run_in_sandbox(
         },
     }];
 
+    for dir in &container_cfg.copy_dirs {
+        config.mountpoints.push(ssandbox::Mountpoint {
+            source: dir.clone(),
+            target: dir.clone(),
+            flags: ssandbox::MountFlags::ReadOnly,
+        });
+    }
+
     tracing::info!("Creating ssandbox::Sandbox instance...");
     let mut sandbox = match ssandbox::Sandbox::new(config) {
         Ok(s) => s,
@@ -73,13 +83,6 @@ pub fn run_in_sandbox(
         }
     };
     tracing::info!("ssandbox::Sandbox instance created successfully!");
-
-    tracing::info!("Calling clone_root with rootfs: {}...", rootfs.display());
-    if let Err(e) = sandbox.clone_root(rootfs.to_path_buf()) {
-        tracing::error!("clone_root failed: {:?}", e);
-        return Err(e);
-    }
-    tracing::info!("clone_root succeeded!");
 
     tracing::info!("Calling sandbox.run()...");
     let res = match sandbox.run() {
