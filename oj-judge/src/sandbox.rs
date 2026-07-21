@@ -16,6 +16,16 @@ pub fn run_in_sandbox(
     read_only_root: bool,
     disable_strict_mode: bool,
 ) -> Result<ssandbox::SandboxResult> {
+    let mut envs = vec![
+        ("PATH".to_string(), "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string()),
+        ("HOME".to_string(), "/tmp".to_string()),
+        ("GOCACHE".to_string(), "/tmp".to_string()),
+        ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
+    ];
+    for (k, v) in &container_cfg.env {
+        envs.push((k.clone(), v.clone()));
+    }
+
     let mut config = ssandbox::SandboxConfig {
         limits: ssandbox::SandboxLimits {
             time_limit: time_limit_ms,
@@ -31,15 +41,7 @@ pub fn run_in_sandbox(
         read_only_root,
         tmp_size: "256m".to_string(),
         disable_strict_mode,
-        env: vec![
-            (
-                "PATH".to_string(),
-                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(),
-            ),
-            ("HOME".to_string(), "/tmp".to_string()),
-            ("GOCACHE".to_string(), "/tmp".to_string()),
-            ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
-        ],
+        env: envs,
         ..Default::default()
     };
 
