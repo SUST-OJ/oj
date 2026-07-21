@@ -227,8 +227,17 @@ async fn process_submission(
     };
 
     if sub_data.language == "java" {
-        let re = regex::Regex::new(r"class\s+Main\b").unwrap();
-        if re.is_match(&sub_data.source_code) {
+        // Strip string literals and comments to avoid false positives
+        let re_strings = regex::Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap();
+        let re_multiline = regex::Regex::new(r"(?s)/\*.*?\*/").unwrap();
+        let re_singleline = regex::Regex::new(r"//.*").unwrap();
+        
+        let code = re_strings.replace_all(&sub_data.source_code, "");
+        let code = re_multiline.replace_all(&code, "");
+        let code = re_singleline.replace_all(&code, "");
+
+        let re_class = regex::Regex::new(r"\bclass\s+Main\b").unwrap();
+        if re_class.is_match(&code) {
             container_cfg.source_file = "Main.java".to_string();
             container_cfg.compile_cmd = vec!["/usr/bin/javac".to_string(), "/app/Main.java".to_string()];
             container_cfg.run_cmd = vec!["/usr/bin/java".to_string(), "-cp".to_string(), "/app".to_string(), "Main".to_string()];
