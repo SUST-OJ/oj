@@ -307,6 +307,15 @@
 					</div>
 				</div>
 
+				{#if submission.status && submission.status !== 'PENDING'}
+					<div class="flex flex-col gap-4 rounded-xl border border-red-500/30 bg-red-950/20 p-6">
+						<Heading level="3" class="text-base font-bold text-red-400">Execution / Compiler Feedback</Heading>
+						<div class="relative overflow-hidden rounded-lg border border-red-500/20 bg-[#101010] p-4">
+							<pre class="overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre text-red-300 select-text md:text-sm">{@html submission.status}</pre>
+						</div>
+					</div>
+				{/if}
+
 				<!-- Source Code Display -->
 				<div class="flex flex-col gap-4 rounded-xl border border-[#333334] bg-[#1b1b1c] p-6">
 					<div class="flex items-center justify-between border-b border-[#232324] pb-3">
