@@ -84,75 +84,18 @@
 
 	// Client-side mapping & fallback to render problems elegantly
 	let display_problems = $derived(
-		problems.length > 0
-			? problems.map((p) => ({
-					id: p.id,
-					title: p.title,
-					difficulty: p.tags?.includes('easy')
-						? 'Easy'
-						: p.tags?.includes('hard')
-							? 'Hard'
-							: 'Medium',
-					statement: cleanSnippet(p.statement),
-					author: 'Admin',
-					tags: p.tags && p.tags.length > 0 ? p.tags : ['General']
-				}))
-			: [
-					{
-						id: 'p1',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					},
-					{
-						id: 'p2',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					},
-					{
-						id: 'p3',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					},
-					{
-						id: 'p4',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					},
-					{
-						id: 'p5',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					},
-					{
-						id: 'p6',
-						title: 'XOR Convenience',
-						difficulty: 'Very easy',
-						statement:
-							'Given a natural number n. Find a permutation p of length n, such that for each i (2≤i≤n−1) there exists a j (i≤j≤n) such that pi = pj ⊕ i.',
-						author: 'NAHDI51',
-						tags: ['Data structures', 'Data structures', 'Data structures']
-					}
-				]
+		problems.map((p) => ({
+			id: p.id,
+			title: p.title,
+			difficulty: p.tags?.includes('easy')
+				? 'Easy'
+				: p.tags?.includes('hard')
+					? 'Hard'
+					: 'Medium',
+			statement: cleanSnippet(p.statement),
+			author: 'Admin',
+			tags: p.tags && p.tags.length > 0 ? p.tags : ['General']
+		}))
 	);
 
 	let total_pages = $derived(Math.max(1, Math.ceil(total_problems / limit)));
