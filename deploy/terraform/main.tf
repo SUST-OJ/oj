@@ -43,6 +43,8 @@ resource "digitalocean_database_db" "sustoj_db" {
 resource "digitalocean_database_user" "sustoj_user" {
   cluster_id = digitalocean_database_cluster.postgres.id
   name       = "sustoj"
+
+  settings {}
 }
 
 # Managed Valkey Database (Redis Replacement)
