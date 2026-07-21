@@ -194,6 +194,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+#[tracing::instrument(skip(config, backend), fields(submission_id = %submission_id, problem_id = %problem_id))]
 async fn process_submission(
     config: &Config,
     backend: &BackendClient,
@@ -206,7 +207,7 @@ async fn process_submission(
 
     // 2. Load container config for this language
     info!("Loading container configuration for language: {}...", sub_data.language);
-    let container_cfg = match config.load_container_config(&sub_data.language) {
+    let mut container_cfg = match config.load_container_config(&sub_data.language) {
         Ok(cfg) => cfg,
         Err(e) => {
             error!("Failed to load container config: {:?}", e);
@@ -224,6 +225,15 @@ async fn process_submission(
             return Ok(());
         }
     };
+
+    if sub_data.language == "java" {
+        let re = regex::Regex::new(r"class\s+Main\b").unwrap();
+        if re.is_match(&sub_data.source_code) {
+            container_cfg.source_file = "Main.java".to_string();
+            container_cfg.compile_cmd = vec!["/usr/bin/javac".to_string(), "/app/Main.java".to_string()];
+            container_cfg.run_cmd = vec!["/usr/bin/java".to_string(), "-cp".to_string(), "/app".to_string(), "Main".to_string()];
+        }
+    }
 
     // 3. Fetch problem limits
     info!("Fetching problem limits...");
