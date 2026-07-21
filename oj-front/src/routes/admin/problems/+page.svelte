@@ -450,6 +450,7 @@
 					<Heading level="3" class="text-lg font-bold text-white">Filter All Problems</Heading>
 					<button
 						type="button"
+						aria-label="Close filter"
 						onclick={() => (showFilterModal = false)}
 						class="text-[#89898b] hover:text-white cursor-pointer"
 					>
