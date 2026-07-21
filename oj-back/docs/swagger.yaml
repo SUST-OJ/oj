@@ -1,0 +1,2549 @@
+definitions:
+  auth.RequestOTPRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+  auth.RequestStudentOTPRequest:
+    properties:
+      student_email:
+        type: string
+    required:
+    - student_email
+    type: object
+  auth.ResetPasswordRequest:
+    properties:
+      email:
+        type: string
+      otp:
+        type: string
+      password:
+        minLength: 6
+        type: string
+    required:
+    - email
+    - otp
+    - password
+    type: object
+  auth.SigninRequest:
+    properties:
+      password:
+        type: string
+      username_or_email:
+        type: string
+    required:
+    - password
+    - username_or_email
+    type: object
+  auth.SigninResponse:
+    properties:
+      expires_at:
+        type: string
+      token:
+        type: string
+      user:
+        $ref: '#/definitions/v1_models.User'
+    type: object
+  auth.SignupOTPRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+  auth.SignupRequest:
+    properties:
+      email:
+        type: string
+      full_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      otp:
+        type: string
+      password:
+        minLength: 6
+        type: string
+      username:
+        maxLength: 20
+        minLength: 3
+        type: string
+    required:
+    - email
+    - full_name
+    - otp
+    - password
+    - username
+    type: object
+  auth.UserResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      student_email:
+        type: string
+      type:
+        $ref: '#/definitions/v1_models.UserType'
+      username:
+        type: string
+      verified:
+        type: boolean
+    type: object
+  auth.VerifyStudentOTPRequest:
+    properties:
+      otp:
+        type: string
+      student_email:
+        type: string
+    required:
+    - otp
+    - student_email
+    type: object
+  judge.JudgeTestcaseResponse:
+    properties:
+      has_output:
+        type: boolean
+      id:
+        type: string
+      problem_id:
+        type: string
+      serial:
+        type: integer
+    type: object
+  judge.SetFinalStatusRequest:
+    properties:
+      average_memory_usage:
+        type: integer
+      status:
+        type: string
+      time_spent:
+        type: integer
+      verdict:
+        $ref: '#/definitions/v1_models.VerdictType'
+    required:
+    - status
+    - verdict
+    type: object
+  judge.SubmitTestcaseResultRequest:
+    properties:
+      checker_output:
+        type: string
+      memory_usage:
+        type: integer
+      serial:
+        type: integer
+      testcase_id:
+        type: string
+      time_spent:
+        type: integer
+      verdict:
+        $ref: '#/definitions/v1_models.VerdictType'
+    required:
+    - serial
+    - testcase_id
+    - verdict
+    type: object
+  problems.AddCollaboratorRequest:
+    properties:
+      user_id:
+        type: string
+    required:
+    - user_id
+    type: object
+  problems.CreateProblemRequest:
+    properties:
+      editorial:
+        type: string
+      memory_limit:
+        type: number
+      note:
+        type: string
+      statement:
+        minLength: 5
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      time_limit:
+        type: number
+      title:
+        maxLength: 150
+        minLength: 2
+        type: string
+    required:
+    - memory_limit
+    - statement
+    - time_limit
+    - title
+    type: object
+  problems.ListProblemsData:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      problems:
+        items:
+          $ref: '#/definitions/v1_models.Problem'
+        type: array
+      total:
+        type: integer
+    type: object
+  problems.SetLeadRequest:
+    properties:
+      user_id:
+        type: string
+    required:
+    - user_id
+    type: object
+  problems.SortTestcasesRequest:
+    properties:
+      testcase_ids:
+        items:
+          type: string
+        type: array
+    required:
+    - testcase_ids
+    type: object
+  problems.TestcaseResponse:
+    properties:
+      has_output:
+        type: boolean
+      id:
+        type: string
+      input_url:
+        type: string
+      label:
+        type: string
+      output_url:
+        type: string
+      problem_id:
+        type: string
+      serial:
+        type: integer
+    type: object
+  problems.UpdateProblemRequest:
+    properties:
+      editorial:
+        type: string
+      memory_limit:
+        type: number
+      note:
+        type: string
+      statement:
+        minLength: 5
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      time_limit:
+        type: number
+      title:
+        maxLength: 150
+        minLength: 2
+        type: string
+    required:
+    - memory_limit
+    - statement
+    - time_limit
+    - title
+    type: object
+  problems.UpdateTestcaseRequest:
+    properties:
+      label:
+        maxLength: 100
+        minLength: 1
+        type: string
+    required:
+    - label
+    type: object
+  submissions.CreateSubmissionRequest:
+    properties:
+      language:
+        $ref: '#/definitions/v1_models.ProgLanguage'
+      problem_id:
+        type: string
+      source_code:
+        minLength: 1
+        type: string
+    required:
+    - language
+    - problem_id
+    - source_code
+    type: object
+  submissions.SubmissionListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/v1_models.Submission'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+    type: object
+  users.AdminCreateUserRequest:
+    properties:
+      email:
+        type: string
+      full_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      password:
+        minLength: 6
+        type: string
+      type:
+        allOf:
+        - $ref: '#/definitions/v1_models.UserType'
+        enum:
+        - student
+        - admin
+        - problem_setter
+      username:
+        maxLength: 20
+        minLength: 3
+        type: string
+      verified:
+        type: boolean
+    required:
+    - email
+    - full_name
+    - password
+    - type
+    - username
+    type: object
+  users.AdminUpdateUserRequest:
+    properties:
+      email:
+        type: string
+      full_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      type:
+        allOf:
+        - $ref: '#/definitions/v1_models.UserType'
+        enum:
+        - student
+        - admin
+        - problem_setter
+      verified:
+        type: boolean
+    required:
+    - email
+    - full_name
+    - type
+    - verified
+    type: object
+  users.ConfirmEmailChangeRequest:
+    properties:
+      email:
+        type: string
+      otp:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - otp
+    - password
+    type: object
+  users.PendingVerificationResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      id_card_photo_url:
+        type: string
+      status:
+        type: string
+      student_id:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
+  users.RequestEmailChangeOTPRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  users.ReviewVerificationRequest:
+    properties:
+      status:
+        enum:
+        - approved
+        - rejected
+        type: string
+    required:
+    - status
+    type: object
+  users.UpdateMeRequest:
+    properties:
+      full_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+    required:
+    - full_name
+    type: object
+  users.UserListResponse:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/users.UserProfileResponse'
+        type: array
+    type: object
+  users.UserProfileResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      student_email:
+        type: string
+      type:
+        $ref: '#/definitions/v1_models.UserType'
+      updated_at:
+        type: string
+      username:
+        type: string
+      verified:
+        type: boolean
+    type: object
+  v1_models.ApiError:
+    properties:
+      details:
+        additionalProperties:
+          type: string
+        description: Useful for field-specific validation errors
+        type: object
+      message:
+        type: string
+    type: object
+  v1_models.CollaboratorResponse:
+    properties:
+      full_name:
+        type: string
+      lead:
+        type: boolean
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
+  v1_models.ManualVerification:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      id_card_photo_url:
+        type: string
+      status:
+        type: string
+      student_id:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  v1_models.Problem:
+    properties:
+      checker_id:
+        type: string
+      created_at:
+        type: string
+      editorial:
+        type: string
+      id:
+        type: string
+      memory_limit:
+        type: number
+      note:
+        type: string
+      published_at:
+        type: string
+      statement:
+        type: string
+      status:
+        $ref: '#/definitions/v1_models.ProblemStatus'
+      submitted_at:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      time_limit:
+        type: number
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  v1_models.ProblemDetailResponse:
+    properties:
+      checker_id:
+        type: string
+      collaborators:
+        items:
+          $ref: '#/definitions/v1_models.CollaboratorResponse'
+        type: array
+      created_at:
+        type: string
+      editorial:
+        type: string
+      id:
+        type: string
+      memory_limit:
+        type: number
+      note:
+        type: string
+      published_at:
+        type: string
+      statement:
+        type: string
+      status:
+        $ref: '#/definitions/v1_models.ProblemStatus'
+      submitted_at:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      time_limit:
+        type: number
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  v1_models.ProblemStatus:
+    enum:
+    - draft
+    - pending
+    - published
+    type: string
+    x-enum-varnames:
+    - ProblemStatusDraft
+    - ProblemStatusPending
+    - ProblemStatusPublished
+  v1_models.ProgLanguage:
+    enum:
+    - c
+    - cpp
+    - java
+    - python
+    - go
+    - rust
+    type: string
+    x-enum-varnames:
+    - ProgLanguageC
+    - ProgLanguageCpp
+    - ProgLanguageJava
+    - ProgLanguagePython
+    - ProgLanguageGo
+    - ProgLanguageRust
+  v1_models.StatusResponse:
+    properties:
+      data:
+        description: Nullable for error responses
+      error:
+        $ref: '#/definitions/v1_models.ApiError'
+      success:
+        type: boolean
+    type: object
+  v1_models.Submission:
+    properties:
+      author_id:
+        type: string
+      average_memory_usage:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      language:
+        $ref: '#/definitions/v1_models.ProgLanguage'
+      problem_id:
+        type: string
+      source_code:
+        type: string
+      status:
+        type: string
+      time_spent:
+        type: integer
+      verdict:
+        $ref: '#/definitions/v1_models.VerdictType'
+    type: object
+  v1_models.SubmissionTestcase:
+    properties:
+      checker_output:
+        type: string
+      id:
+        type: string
+      memory_usage:
+        type: integer
+      serial:
+        type: integer
+      submission_id:
+        type: string
+      testcase_id:
+        type: string
+      time_spent:
+        type: integer
+      verdict:
+        $ref: '#/definitions/v1_models.VerdictType'
+    type: object
+  v1_models.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      student_email:
+        type: string
+      type:
+        $ref: '#/definitions/v1_models.UserType'
+      updated_at:
+        type: string
+      username:
+        type: string
+      verified:
+        type: boolean
+    type: object
+  v1_models.UserType:
+    enum:
+    - student
+    - admin
+    - problem_setter
+    type: string
+    x-enum-varnames:
+    - UserTypeStudent
+    - UserTypeAdmin
+    - UserTypeProblemSetter
+  v1_models.VerdictType:
+    enum:
+    - PENDING
+    - AC
+    - WA
+    - TLE
+    - MLE
+    - RE
+    - CE
+    - SE
+    type: string
+    x-enum-varnames:
+    - VerdictPending
+    - VerdictAC
+    - VerdictWA
+    - VerdictTLE
+    - VerdictMLE
+    - VerdictRE
+    - VerdictCE
+    - VerdictSE
+info:
+  contact: {}
+  description: This is the API server for SUST OJ.
+  title: SUST OJ API
+  version: "1.0"
+paths:
+  /v1/auth/password-reset/otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends a 6-digit OTP to the user's email if they are registered.
+      parameters:
+      - description: Email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RequestOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Request Password Reset OTP
+      tags:
+      - Auth
+  /v1/auth/password-reset/reset:
+    post:
+      consumes:
+      - application/json
+      description: Resets a user's password using the OTP sent to their email.
+      parameters:
+      - description: OTP and New Password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Reset Password
+      tags:
+      - Auth
+  /v1/auth/signin:
+    post:
+      consumes:
+      - application/json
+      description: Authenticates a user and creates a session.
+      parameters:
+      - description: Username/Email and Password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SigninRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.SigninResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Signin
+      tags:
+      - Auth
+  /v1/auth/signout:
+    post:
+      description: Terminates the user session.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Signout
+      tags:
+      - Auth
+  /v1/auth/signup:
+    post:
+      consumes:
+      - application/json
+      description: Registers a new user using a personal email and the OTP sent to
+        it.
+      parameters:
+      - description: Signup details with OTP
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SignupRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.UserResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Signup
+      tags:
+      - Auth
+  /v1/auth/signup/otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends a 6-digit OTP to the provided email for signup verification.
+      parameters:
+      - description: Email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SignupOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Request Signup OTP
+      tags:
+      - Auth
+  /v1/auth/verify-student/otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends a 6-digit OTP to the user's student email for verification.
+        Requires authentication.
+      parameters:
+      - description: Student email address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RequestStudentOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Request Student Verification OTP
+      tags:
+      - Auth
+  /v1/auth/verify-student/verify:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the OTP and links the student email to the authenticated
+        user.
+      parameters:
+      - description: Student email and OTP
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.VerifyStudentOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Verify Student Email
+      tags:
+      - Auth
+  /v1/judge/problems/{id}/testcases:
+    get:
+      description: Returns testcase metadata for a specific problem. Restricted strictly
+        to authorized judge servers.
+      parameters:
+      - description: Judge Server Secret Key
+        in: header
+        name: X-Judge-Server-Secret
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/judge.JudgeTestcaseResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: List Problem Testcases (Judge Only)
+      tags:
+      - Judge
+  /v1/judge/problems/{id}/testcases/{testcase_id}/file/{type}:
+    get:
+      description: Streams the raw input or output file content directly from S3.
+        Restricted strictly to authorized judge servers.
+      parameters:
+      - description: Judge Server Secret Key
+        in: header
+        name: X-Judge-Server-Secret
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Testcase ID
+        in: path
+        name: testcase_id
+        required: true
+        type: string
+      - description: File type (input or output)
+        in: path
+        name: type
+        required: true
+        type: string
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: File content stream
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Stream Testcase File (Judge Only)
+      tags:
+      - Judge
+  /v1/judge/submissions/{id}/status:
+    put:
+      consumes:
+      - application/json
+      description: Records the final overall verdict, total execution time, and average
+        resource usage. Restricted strictly to authorized judge servers.
+      parameters:
+      - description: Judge Server Secret Key
+        in: header
+        name: X-Judge-Server-Secret
+        required: true
+        type: string
+      - description: Submission ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Final submission grading summary details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/judge.SetFinalStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Finalize Submission Result (Judge Only)
+      tags:
+      - Judge
+  /v1/judge/submissions/{id}/testcases:
+    post:
+      consumes:
+      - application/json
+      description: Records the execution result of a single testcase and updates live
+        progress status. Restricted strictly to authorized judge servers.
+      parameters:
+      - description: Judge Server Secret Key
+        in: header
+        name: X-Judge-Server-Secret
+        required: true
+        type: string
+      - description: Submission ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Testcase execution result details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/judge.SubmitTestcaseResultRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Submit Testcase Run Result (Judge Only)
+      tags:
+      - Judge
+  /v1/problems:
+    get:
+      description: Lists problems with pagination. Restricts draft listings based
+        on collaborator mapping.
+      parameters:
+      - default: published
+        description: Filter by status (draft, pending, published)
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Number of items per page
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/problems.ListProblemsData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: List Problems
+      tags:
+      - Problems
+    post:
+      consumes:
+      - application/json
+      description: Creates a new draft problem and assigns the creator as the lead
+        collaborator.
+      parameters:
+      - description: Problem details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.CreateProblemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.Problem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Create Problem
+      tags:
+      - Problems
+  /v1/problems/{id}:
+    delete:
+      description: Deletes a draft problem (restricted to lead collaborator or admin).
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete Problem
+      tags:
+      - Problems
+    get:
+      description: Retrieves problem details. Enforces strict access checks on drafts.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.ProblemDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Get Problem
+      tags:
+      - Problems
+    put:
+      consumes:
+      - application/json
+      description: Allows collaborators or admins to update basic problem parameters.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Updated problem details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.UpdateProblemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.Problem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Update Problem
+      tags:
+      - Problems
+  /v1/problems/{id}/collaborators:
+    post:
+      consumes:
+      - application/json
+      description: Allows the lead collaborator or an admin to add another collaborator
+        to a problem.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User ID to add as collaborator
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.AddCollaboratorRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Add Collaborator
+      tags:
+      - Problems
+  /v1/problems/{id}/collaborators/{user_id}:
+    delete:
+      description: Allows the lead collaborator or an admin to remove a collaborator
+        from a problem.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Target User ID to remove
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove Collaborator
+      tags:
+      - Problems
+  /v1/problems/{id}/lead:
+    put:
+      consumes:
+      - application/json
+      description: Designates a new lead collaborator for a problem, demoting the
+        previous lead.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User ID to set as lead
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.SetLeadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Set Lead Collaborator
+      tags:
+      - Problems
+  /v1/problems/{id}/testcases:
+    get:
+      description: Lists all testcases for a problem, sorted by serial.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/problems.TestcaseResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: List Testcases
+      tags:
+      - Problems
+  /v1/problems/{id}/testcases/{testcase_id}:
+    delete:
+      description: Deletes a specific testcase.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Testcase ID
+        in: path
+        name: testcase_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete Testcase
+      tags:
+      - Problems
+    put:
+      consumes:
+      - application/json
+      description: Allows collaborators to modify testcase labels.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Testcase ID
+        in: path
+        name: testcase_id
+        required: true
+        type: string
+      - description: Updated testcase details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.UpdateTestcaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Update Testcase
+      tags:
+      - Problems
+  /v1/problems/{id}/testcases/{testcase_id}/file/{type}:
+    get:
+      description: Streams the file from S3. Protects output content if output doesn't
+        exist.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Testcase ID
+        in: path
+        name: testcase_id
+        required: true
+        type: string
+      - description: File type (input or output)
+        in: path
+        name: type
+        required: true
+        type: string
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: File content stream
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Get Testcase File
+      tags:
+      - Problems
+  /v1/problems/{id}/testcases/bulk:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Parses a ZIP file, matches pairs of 1_TESTCASE_NAME.[in|out], and
+        uploads testcases to S3.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ZIP file containing testcases
+        in: formData
+        name: zip_file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/problems.TestcaseResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Bulk Upload Testcases
+      tags:
+      - Problems
+  /v1/problems/{id}/testcases/sort:
+    put:
+      consumes:
+      - application/json
+      description: Reorders testcases manually using an ordered list of IDs.
+      parameters:
+      - description: Problem ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Ordered list of testcase IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/problems.SortTestcasesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Sort Testcases
+      tags:
+      - Problems
+  /v1/submissions:
+    get:
+      description: Returns a paginated list of submissions. Public endpoint — no authentication
+        required. Authenticated admins and problem setters can additionally filter
+        by author_id.
+      parameters:
+      - description: Filter by Problem ID (UUID)
+        in: query
+        name: problem_id
+        type: string
+      - description: Filter by Author ID (UUID) — admin/setter only
+        in: query
+        name: author_id
+        type: string
+      - description: 'Page number (default: 1)'
+        in: query
+        name: page
+        type: integer
+      - description: 'Items per page (default: 20, max: 100)'
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/submissions.SubmissionListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: List Submissions
+      tags:
+      - Submissions
+    post:
+      consumes:
+      - application/json
+      description: Submits source code against a problem. Students may only submit
+        to published problems. Admins and problem setters may submit regardless of
+        problem status.
+      parameters:
+      - description: Submission payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/submissions.CreateSubmissionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.Submission'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Create Submission
+      tags:
+      - Submissions
+  /v1/submissions/{id}:
+    get:
+      description: Returns a single submission by ID. Public endpoint — no authentication
+        required.
+      parameters:
+      - description: Submission ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.Submission'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: Get Submission
+      tags:
+      - Submissions
+  /v1/submissions/{id}/testcases:
+    get:
+      description: Returns all per-testcase run results for a submission. Public endpoint
+        — no authentication required.
+      parameters:
+      - description: Submission ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1_models.SubmissionTestcase'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      summary: List Submission Testcase Results
+      tags:
+      - Submissions
+  /v1/users:
+    get:
+      description: Returns a paginated list of all users.
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Number of items per page
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserListResponse'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: List All Users
+      tags:
+      - Admin Users
+    post:
+      consumes:
+      - application/json
+      description: Allows admins to create any user role.
+      parameters:
+      - description: New user details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.AdminCreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Create User
+      tags:
+      - Admin Users
+  /v1/users/{id}:
+    delete:
+      description: Allows admins to delete any user and terminate all their active
+        sessions.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete User
+      tags:
+      - Admin Users
+    get:
+      description: Returns details of a specific user by their ID.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Get User By ID
+      tags:
+      - Admin Users
+    put:
+      consumes:
+      - application/json
+      description: Allows admins to update any user's profile details.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Updated user details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.AdminUpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Update User
+      tags:
+      - Admin Users
+  /v1/users/admin/verify-manual:
+    get:
+      description: Allows admins to list all pending manual verifications.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/users.PendingVerificationResponse'
+                  type: array
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Admin List Pending Verifications
+      tags:
+      - Admin Users
+  /v1/users/admin/verify-manual/{id}:
+    put:
+      consumes:
+      - application/json
+      description: Allows admins to approve or reject a manual verification request.
+      parameters:
+      - description: Verification ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Review status
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.ReviewVerificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Admin Review Verification
+      tags:
+      - Admin Users
+  /v1/users/me:
+    delete:
+      description: Deletes the currently authenticated user's account and terminates
+        their active sessions.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete Current User
+      tags:
+      - Users
+    get:
+      description: Returns the currently authenticated user's profile.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Get Current User
+      tags:
+      - Users
+    put:
+      consumes:
+      - application/json
+      description: Updates the currently authenticated user's display name. Email
+        changes require a separate OTP-verified flow.
+      parameters:
+      - description: Updated profile details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.UpdateMeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Update Current User
+      tags:
+      - Users
+  /v1/users/me/email:
+    put:
+      consumes:
+      - application/json
+      description: Applies an email address change after verifying the OTP sent to
+        the new address and the current account password.
+      parameters:
+      - description: New email, current password, and OTP
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.ConfirmEmailChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/users.UserProfileResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Confirm Email Change
+      tags:
+      - Users
+  /v1/users/me/email/otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends a 6-digit OTP to the new email address to confirm an email
+        change. Requires the current account password.
+      parameters:
+      - description: New email and current password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/users.RequestEmailChangeOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Request Email Change OTP
+      tags:
+      - Users
+  /v1/users/verify-manual:
+    get:
+      description: Retrieves the current user's manual verification requests.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/v1_models.ManualVerification'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Get My Manual Verification
+      tags:
+      - Users
+    post:
+      consumes:
+      - multipart/form-data
+      description: Handles manual verification form submission.
+      parameters:
+      - description: Student ID
+        in: formData
+        name: student_id
+        required: true
+        type: string
+      - description: ID card photo (max 5MB)
+        in: formData
+        name: id_card_photo
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1_models.StatusResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1_models.ManualVerification'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1_models.StatusResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit Manual Verification
+      tags:
+      - Users
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
