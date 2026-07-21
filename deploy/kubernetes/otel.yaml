@@ -14,13 +14,32 @@ data:
       otlphttp/sentry:
         endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772453371984/integration/otlp"
         headers:
-          x-sentry-auth: "sentry sentry_key=<YOUR_BACKEND_PUBLIC_KEY>"
+          x-sentry-auth: "sentry sentry_key=0ce2b2fd95766e0a755f5ed701266388"
       debug:
         verbosity: basic
+    processors:
+      tail_sampling:
+        decision_wait: 10s
+        num_traces: 10000
+        expected_new_traces_per_sec: 100
+        policies:
+          [
+            {
+              name: keep-errors,
+              type: status_code,
+              status_code: {status_codes: [ERROR]}
+            },
+            {
+              name: sample-success,
+              type: probabilistic,
+              probabilistic: {sampling_percentage: 10}
+            }
+          ]
     service:
       pipelines:
         traces:
           receivers: [otlp]
+          processors: [tail_sampling]
           exporters: [otlphttp/sentry, debug]
         logs:
           receivers: [otlp]
@@ -43,7 +62,7 @@ spec:
     spec:
       containers:
       - name: collector
-        image: otel/opentelemetry-collector:latest
+        image: otel/opentelemetry-collector-contrib:latest
         args: ["--config=/conf/otel-collector-config.yaml"]
         ports:
         - containerPort: 4317
@@ -84,13 +103,32 @@ data:
       otlphttp/sentry:
         endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772458221648/integration/otlp"
         headers:
-          x-sentry-auth: "sentry sentry_key=<YOUR_JUDGE_PUBLIC_KEY>"
+          x-sentry-auth: "sentry sentry_key=f6171b46ab390b2f868e581842806b6b"
       debug:
         verbosity: basic
+    processors:
+      tail_sampling:
+        decision_wait: 10s
+        num_traces: 10000
+        expected_new_traces_per_sec: 100
+        policies:
+          [
+            {
+              name: keep-errors,
+              type: status_code,
+              status_code: {status_codes: [ERROR]}
+            },
+            {
+              name: sample-success,
+              type: probabilistic,
+              probabilistic: {sampling_percentage: 10}
+            }
+          ]
     service:
       pipelines:
         traces:
           receivers: [otlp]
+          processors: [tail_sampling]
           exporters: [otlphttp/sentry, debug]
         logs:
           receivers: [otlp]
@@ -113,7 +151,7 @@ spec:
     spec:
       containers:
       - name: collector
-        image: otel/opentelemetry-collector:latest
+        image: otel/opentelemetry-collector-contrib:latest
         args: ["--config=/conf/otel-collector-config.yaml"]
         ports:
         - containerPort: 4317

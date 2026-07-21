@@ -199,11 +199,12 @@ func initTracer(ctx context.Context, cfg *Config, res *resource.Resource) (*sdkt
 
 	if cfg.Environment == "development" {
 		processor = sdktrace.NewSimpleSpanProcessor(exporter)
-		sampler = sdktrace.AlwaysSample()
 	} else {
 		processor = sdktrace.NewBatchSpanProcessor(exporter)
-		sampler = sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1))
 	}
+
+	// Always sample 100% of traces at the head so the collector can perform tail-based sampling
+	sampler = sdktrace.AlwaysSample()
 
 	return sdktrace.NewTracerProvider(
 		sdktrace.WithSampler(sampler),
