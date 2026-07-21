@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/log/global"
@@ -46,9 +47,45 @@ func (h *TelemetryLogHandler) Handle(ctx context.Context, r slog.Record) error {
 		_ = h.otlpHandler.Handle(ctx, r)
 	}
 
-	// 3. Attach log message to active OpenTelemetry span as a Span Event (visible in Jaeger UI)
+	// 3. Attach log message to active OpenTelemetry span
 	span := trace.SpanFromContext(ctx)
-	if span.IsRecording() {
+	
+	if r.Level >= slog.LevelError {
+		var endSpan func()
+		// If there's no active span (e.g. background worker), create one to capture the error for Sentry
+		if !span.IsRecording() {
+			tracer := otel.Tracer("slog-error-interceptor")
+			_, span = tracer.Start(ctx, r.Message)
+			endSpan = func() { span.End() }
+		} else {
+			endSpan = func() {}
+		}
+
+		var err error
+		var attrs []attribute.KeyValue
+		r.Attrs(func(a slog.Attr) bool {
+			if a.Key == "error" {
+				if e, ok := a.Value.Any().(error); ok {
+					err = e
+				} else {
+					err = fmt.Errorf("%v", a.Value.Any())
+				}
+			} else {
+				attrs = append(attrs, attribute.String(a.Key, fmt.Sprintf("%v", a.Value.Any())))
+			}
+			return true
+		})
+		
+		if err == nil {
+			err = fmt.Errorf(r.Message)
+		}
+
+		// RecordError automatically translates to an OTLP Exception event (which Sentry turns into an Issue)
+		span.RecordError(err, trace.WithAttributes(attrs...))
+		span.SetStatus(codes.Error, r.Message)
+		
+		endSpan()
+	} else if span.IsRecording() {
 		attrs := []attribute.KeyValue{
 			attribute.String("log.level", r.Level.String()),
 		}
