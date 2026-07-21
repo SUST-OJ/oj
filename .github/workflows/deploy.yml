@@ -1,0 +1,49 @@
+name: Build and Deploy to DigitalOcean
+
+on:
+  push:
+    branches:
+      - prod
+
+env:
+  REGISTRY_NAME: sustoj-registry-cb054936
+  CLUSTER_NAME: sustoj-cluster
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Log in to DigitalOcean Container Registry
+        run: doctl registry login --expiry-seconds 600
+
+      - name: Build Docker images
+        run: |
+          # The ubuntu-latest GitHub runner is already AMD64, so these build natively and extremely fast!
+          docker build -t registry.digitalocean.com/$REGISTRY_NAME/sustoj-backend:latest ./oj-back
+          docker build -t registry.digitalocean.com/$REGISTRY_NAME/sustoj-frontend:latest ./oj-front
+          docker build -t registry.digitalocean.com/$REGISTRY_NAME/sustoj-judge:latest -f ./oj-judge/Dockerfile .
+
+      - name: Push Docker images
+        run: |
+          docker push registry.digitalocean.com/$REGISTRY_NAME/sustoj-backend:latest
+          docker push registry.digitalocean.com/$REGISTRY_NAME/sustoj-frontend:latest
+          docker push registry.digitalocean.com/$REGISTRY_NAME/sustoj-judge:latest
+
+      - name: Save DigitalOcean Kubeconfig
+        run: doctl kubernetes cluster kubeconfig save ${{ env.CLUSTER_NAME }}
+
+      - name: Deploy to Kubernetes
+        run: |
+          # Apply the latest manifests
+          kubectl apply -f deploy/kubernetes/
+          
+          # Force the pods to restart so they pull the fresh images immediately
+          kubectl rollout restart deployment/sustoj-backend deployment/sustoj-frontend deployment/sustoj-judge -n sustoj

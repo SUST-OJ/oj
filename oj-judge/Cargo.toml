@@ -14,8 +14,14 @@ uuid = { version = "1.6", features = ["serde", "v4"] }
 futures-lite = "1.13.0"
 futures-util = "0.3.30"
 tempfile = "3.9.0"
-log = "0.4.20"
-env_logger = "0.10.1"
 anyhow = "1.0.79"
 tokio-util = { version = "0.7.10", features = ["codec"] }
 nix = { version = "0.31.1", features = ["mount", "fs"] }
+
+# Tracing & OpenTelemetry
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-opentelemetry = "0.22"
+opentelemetry = "0.21"
+opentelemetry_sdk = { version = "0.21", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.14", features = ["grpc-tonic"] }

@@ -1,0 +1,53 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sustoj-ingress-backend
+  namespace: sustoj
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - sustoj.axcerus.com
+    secretName: sustoj-tls
+  rules:
+  - host: sustoj.axcerus.com
+    http:
+      paths:
+      - path: /api(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: sustoj-backend
+            port:
+              number: 3437
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sustoj-ingress-frontend
+  namespace: sustoj
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - sustoj.axcerus.com
+    secretName: sustoj-tls
+  rules:
+  - host: sustoj.axcerus.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: sustoj-frontend
+            port:
+              number: 3000

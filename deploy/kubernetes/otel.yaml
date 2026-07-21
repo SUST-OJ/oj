@@ -1,0 +1,135 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-backend-conf
+  namespace: sustoj
+data:
+  otel-collector-config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+    exporters:
+      otlphttp/sentry:
+        endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772453371984/integration/otlp"
+      debug:
+        verbosity: basic
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          exporters: [otlphttp/sentry, debug]
+        logs:
+          receivers: [otlp]
+          exporters: [otlphttp/sentry, debug]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector-backend
+  namespace: sustoj
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector-backend
+  template:
+    metadata:
+      labels:
+        app: otel-collector-backend
+    spec:
+      containers:
+      - name: collector
+        image: otel/opentelemetry-collector:latest
+        args: ["--config=/conf/otel-collector-config.yaml"]
+        ports:
+        - containerPort: 4317
+        volumeMounts:
+        - name: config
+          mountPath: /conf
+      volumes:
+      - name: config
+        configMap:
+          name: otel-collector-backend-conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector-backend
+  namespace: sustoj
+spec:
+  selector:
+    app: otel-collector-backend
+  ports:
+  - port: 4317
+    targetPort: 4317
+    name: grpc
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-judge-conf
+  namespace: sustoj
+data:
+  otel-collector-config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+    exporters:
+      otlphttp/sentry:
+        endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772458221648/integration/otlp"
+      debug:
+        verbosity: basic
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          exporters: [otlphttp/sentry, debug]
+        logs:
+          receivers: [otlp]
+          exporters: [otlphttp/sentry, debug]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector-judge
+  namespace: sustoj
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector-judge
+  template:
+    metadata:
+      labels:
+        app: otel-collector-judge
+    spec:
+      containers:
+      - name: collector
+        image: otel/opentelemetry-collector:latest
+        args: ["--config=/conf/otel-collector-config.yaml"]
+        ports:
+        - containerPort: 4317
+        volumeMounts:
+        - name: config
+          mountPath: /conf
+      volumes:
+      - name: config
+        configMap:
+          name: otel-collector-judge-conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector-judge
+  namespace: sustoj
+spec:
+  selector:
+    app: otel-collector-judge
+  ports:
+  - port: 4317
+    targetPort: 4317
+    name: grpc

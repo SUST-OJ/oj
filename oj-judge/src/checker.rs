@@ -27,7 +27,7 @@ pub fn evaluate_result(
     }
 
     let checker = checker_data.unwrap();
-    log::info!("Running custom checker: {} (lang: {})", checker.name, checker.language);
+    tracing::info!("Running custom checker: {} (lang: {})", checker.name, checker.language);
 
     // Write user stdout to a temporary file
     let user_output_file = build_dir.join("user_output.txt");
@@ -43,7 +43,7 @@ pub fn evaluate_result(
         fs::write(&checker_src_file, checker_source)?;
 
         let compiler = if checker_lang == "c" { "gcc" } else { "g++" };
-        log::info!("Compiling custom checker with {}...", compiler);
+        tracing::info!("Compiling custom checker with {}...", compiler);
         let output = Command::new(compiler)
             .arg("-O3")
             .arg("-std=c++20")

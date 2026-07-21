@@ -68,9 +68,9 @@ pub fn compile_in_container(
 }
 
 pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
-    log::info!("Populating container rootfs directories on startup...");
+    tracing::info!("Populating container rootfs directories on startup...");
     if !config.containers_dir.exists() {
-        log::warn!(
+        tracing::warn!(
             "Containers directory does not exist: {}",
             config.containers_dir.display()
         );
@@ -90,12 +90,12 @@ pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
         }
 
         let lang = path.file_name().unwrap().to_string_lossy().to_string();
-        log::info!("Populating rootfs for container: {}", lang);
+        tracing::info!("Populating rootfs for container: {}", lang);
 
         let container_cfg = match config.load_container_config(&lang) {
             Ok(cfg) => cfg,
             Err(e) => {
-                log::error!("Failed to load container config for {}: {:?}", lang, e);
+                tracing::error!("Failed to load container config for {}: {:?}", lang, e);
                 continue;
             }
         };
@@ -109,7 +109,7 @@ pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
         for dir in &container_cfg.copy_dirs {
             let host_path = Path::new(dir);
             if !host_path.exists() {
-                log::warn!("Host directory {} does not exist, skipping", dir);
+                tracing::warn!("Host directory {} does not exist, skipping", dir);
                 continue;
             }
 
@@ -120,7 +120,7 @@ pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
             if target_dir.exists() {
                 if let Ok(mut entries) = fs::read_dir(&target_dir) {
                     if entries.next().is_some() {
-                        log::info!(
+                        tracing::info!(
                             "Directory {} already populated at {}, skipping",
                             dir,
                             target_dir.display()
@@ -133,7 +133,7 @@ pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
             let parent_dir = target_dir.parent().unwrap();
             fs::create_dir_all(parent_dir)?;
 
-            log::info!("Copying {} -> {}", dir, parent_dir.display());
+            tracing::info!("Copying {} -> {}", dir, parent_dir.display());
             let status = std::process::Command::new("cp")
                 .arg("-a")
                 .arg(dir)
@@ -151,9 +151,9 @@ pub fn populate_containers_rootfs(config: &Config) -> anyhow::Result<()> {
             }
         }
 
-        log::info!("Container {} rootfs ready at {}", lang, rootfs.display());
+        tracing::info!("Container {} rootfs ready at {}", lang, rootfs.display());
     }
 
-    log::info!("All container rootfs directories populated.");
+    tracing::info!("All container rootfs directories populated.");
     Ok(())
 }

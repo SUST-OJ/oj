@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sustoj-backend
+  namespace: sustoj
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sustoj-backend
+  template:
+    metadata:
+      labels:
+        app: sustoj-backend
+    spec:
+      containers:
+      - name: app
+        image: registry.digitalocean.com/sustoj-registry-cb054936/sustoj-backend:latest
+        imagePullPolicy: Always
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        ports:
+        - containerPort: 3437
+        env:
+        - name: OTEL_COLLECTOR_ADDR
+          value: "otel-collector-backend:4317"
+        envFrom:
+        - configMapRef:
+            name: sustoj-config
+        - secretRef:
+            name: sustoj-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sustoj-backend
+  namespace: sustoj
+spec:
+  selector:
+    app: sustoj-backend
+  ports:
+  - port: 3437
+    targetPort: 3437

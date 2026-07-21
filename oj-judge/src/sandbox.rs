@@ -64,31 +64,31 @@ pub fn run_in_sandbox(
         },
     }];
 
-    log::info!("Creating ssandbox::Sandbox instance...");
+    tracing::info!("Creating ssandbox::Sandbox instance...");
     let mut sandbox = match ssandbox::Sandbox::new(config) {
         Ok(s) => s,
         Err(e) => {
-            log::error!("Failed to create ssandbox::Sandbox: {:?}", e);
+            tracing::error!("Failed to create ssandbox::Sandbox: {:?}", e);
             return Err(e);
         }
     };
-    log::info!("ssandbox::Sandbox instance created successfully!");
+    tracing::info!("ssandbox::Sandbox instance created successfully!");
 
-    log::info!("Calling clone_root with rootfs: {}...", rootfs.display());
+    tracing::info!("Calling clone_root with rootfs: {}...", rootfs.display());
     if let Err(e) = sandbox.clone_root(rootfs.to_path_buf()) {
-        log::error!("clone_root failed: {:?}", e);
+        tracing::error!("clone_root failed: {:?}", e);
         return Err(e);
     }
-    log::info!("clone_root succeeded!");
+    tracing::info!("clone_root succeeded!");
 
-    log::info!("Calling sandbox.run()...");
+    tracing::info!("Calling sandbox.run()...");
     let res = match sandbox.run() {
         Ok(res) => res,
         Err(e) => {
-            log::error!("sandbox.run() failed: {:?}", e);
+            tracing::error!("sandbox.run() failed: {:?}", e);
             return Err(e).context("Sandbox run failed");
         }
     };
-    log::info!("sandbox.run() succeeded! Result: {:?}", res);
+    tracing::info!("sandbox.run() succeeded! Result: {:?}", res);
     Ok(res)
 }

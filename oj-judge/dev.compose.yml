@@ -11,6 +11,8 @@ services:
       - JUDGE_SECRET=judgesecret
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
       - RUST_LOG=info
+      - OTEL_COLLECTOR_ADDR=http://otel-collector:4317
+      - SERVICE_NAME=sustoj-judge
     depends_on:
       - rabbitmq
       - app
