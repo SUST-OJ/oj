@@ -14,6 +14,9 @@ RUN go mod download
 # Copy the rest of the application source code
 COPY . .
 
+# Generate swagger documentation on the fly
+RUN go run github.com/swaggo/swag/cmd/swag@latest init -g main.go
+
 # Build the application binary
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/sustoj-backend .
 
