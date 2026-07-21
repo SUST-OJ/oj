@@ -181,6 +181,16 @@ async fn main() -> Result<()> {
         tokio::spawn(async move {
             if let Err(e) = process_submission(&config_clone, &backend_clone, task.problem_id, task.submission_id).await {
                 error!("Error processing submission {}: {:?}", task.submission_id, e);
+                // Report system error to backend
+                let _ = backend_clone.set_final_status(
+                    task.submission_id,
+                    SetFinalStatusRequest {
+                        verdict: "SE".to_string(),
+                        status: format!("System Error: {:?}", e),
+                        time_spent: 0,
+                        average_memory_usage: 0,
+                    }
+                ).await;
             }
 
             if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
