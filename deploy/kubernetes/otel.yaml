@@ -13,6 +13,8 @@ data:
     exporters:
       otlphttp/sentry:
         endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772453371984/integration/otlp"
+        headers:
+          x-sentry-auth: "sentry sentry_key=<YOUR_BACKEND_PUBLIC_KEY>"
       debug:
         verbosity: basic
     service:
@@ -81,6 +83,8 @@ data:
     exporters:
       otlphttp/sentry:
         endpoint: "https://o4511772435742720.ingest.de.sentry.io/api/4511772458221648/integration/otlp"
+        headers:
+          x-sentry-auth: "sentry sentry_key=<YOUR_JUDGE_PUBLIC_KEY>"
       debug:
         verbosity: basic
     service:
