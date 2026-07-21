@@ -54,13 +54,30 @@
 	// No mock contests or fallback problems, contests is empty list for now
 	const contests: any[] = [];
 
+	function cleanSnippet(fullStatement?: string): string {
+		if (!fullStatement) return 'No statement description.';
+		let text = fullStatement;
+		const inputIndex = text.indexOf('\n### Input Format\n');
+		const outputIndex = text.indexOf('\n### Output Format\n');
+		if (inputIndex !== -1) {
+			text = text.substring(0, inputIndex);
+		} else if (outputIndex !== -1) {
+			text = text.substring(0, outputIndex);
+		}
+		text = text.trim().replace(/\$/g, '').replace(/#{1,6}\s*/g, '').replace(/[*_`]/g, '');
+		if (text.length > 160) {
+			return text.substring(0, 160) + '...';
+		}
+		return text;
+	}
+
 	// Determine problems to display
 	let display_problems = $derived(
 		recent_problems.map((p) => ({
 			id: p.id,
 			title: p.title,
 			difficulty: p.tags?.includes('easy') ? 'Easy' : p.tags?.includes('hard') ? 'Hard' : 'Medium',
-			statement: p.statement ? p.statement.substring(0, 160) + '...' : 'No statement description.',
+			statement: cleanSnippet(p.statement),
 			author: 'Admin',
 			tags: p.tags && p.tags.length > 0 ? p.tags : ['General']
 		}))
