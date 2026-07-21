@@ -68,11 +68,15 @@ pub fn run_in_sandbox(
     }];
 
     for dir in &container_cfg.copy_dirs {
-        config.mountpoints.push(ssandbox::Mountpoint {
-            source: dir.clone(),
-            target: dir.clone(),
-            flags: ssandbox::MountFlags::ReadOnly,
-        });
+        if Path::new(dir).exists() {
+            config.mountpoints.push(ssandbox::Mountpoint {
+                source: dir.clone(),
+                target: dir.clone(),
+                flags: ssandbox::MountFlags::ReadOnly,
+            });
+        } else {
+            tracing::debug!("Skipping mountpoint {}, does not exist on host", dir);
+        }
     }
 
     tracing::info!("Creating ssandbox::Sandbox instance...");
