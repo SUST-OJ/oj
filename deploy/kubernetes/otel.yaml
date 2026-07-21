@@ -32,7 +32,7 @@ data:
             {
               name: sample-success,
               type: probabilistic,
-              probabilistic: {sampling_percentage: 10}
+              probabilistic: {sampling_percentage: 100}
             }
           ]
     service:
@@ -121,7 +121,7 @@ data:
             {
               name: sample-success,
               type: probabilistic,
-              probabilistic: {sampling_percentage: 10}
+              probabilistic: {sampling_percentage: 100}
             }
           ]
     service:

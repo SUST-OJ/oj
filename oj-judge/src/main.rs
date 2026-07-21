@@ -194,6 +194,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+#[tracing::instrument(skip(config, backend), fields(submission_id = %submission_id, problem_id = %problem_id))]
 async fn process_submission(
     config: &Config,
     backend: &BackendClient,
