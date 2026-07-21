@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sustoj-config
+  namespace: sustoj
+data:
+  APP_ENV: "production"
+  PORT: "3437"
+  SERVICE_NAME: "sustoj-backend"
+  OTEL_COLLECTOR_ADDR: "otel-collector:4317"
+  OTEL_COLLECTOR_INSECURE: "true"
+  S3_REGION: "sgp1"
+  S3_ENDPOINT: "https://sgp1.digitaloceanspaces.com"
+
+  RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672"
+  FRONTEND_URL: "https://sustoj.axcerus.com"
+  BACKEND_URL: "http://sustoj-backend:3437"
+  RUST_LOG: "info"

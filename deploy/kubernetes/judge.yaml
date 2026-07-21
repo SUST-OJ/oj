@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sustoj-judge
+  namespace: sustoj
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sustoj-judge
+  template:
+    metadata:
+      labels:
+        app: sustoj-judge
+    spec:
+      containers:
+      - name: judge
+        image: registry.digitalocean.com/sustoj-registry-cb054936/sustoj-judge:latest
+        imagePullPolicy: Always
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "2Gi"
+        securityContext:
+          privileged: true # REQUIRED for sandboxing
+        envFrom:
+        - configMapRef:
+            name: sustoj-config
+        - secretRef:
+            name: sustoj-secrets
+        env:
+        - name: OTEL_COLLECTOR_ADDR
+          value: "http://otel-collector-judge:4317"
+        - name: JUDGE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: sustoj-secrets
+              key: JUDGE_SERVER_SECRET
+        volumeMounts:
+        - name: tmp-volume
+          mountPath: /tmp
+      volumes:
+      - name: tmp-volume
+        emptyDir: {}

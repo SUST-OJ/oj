@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sustoj-frontend
+  namespace: sustoj
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sustoj-frontend
+  template:
+    metadata:
+      labels:
+        app: sustoj-frontend
+    spec:
+      containers:
+      - name: web
+        image: registry.digitalocean.com/sustoj-registry-cb054936/sustoj-frontend:latest
+        imagePullPolicy: Always
+        resources:
+          requests:
+            cpu: "125m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: sustoj-config
+        env:
+        - name: PORT
+          value: "3000"
+        - name: PUBLIC_API_URL
+          value: "https://sustoj.axcerus.com/api"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sustoj-frontend
+  namespace: sustoj
+spec:
+  selector:
+    app: sustoj-frontend
+  ports:
+  - port: 3000
+    targetPort: 3000

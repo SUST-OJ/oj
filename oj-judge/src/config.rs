@@ -21,6 +21,8 @@ pub struct ContainerConfig {
     pub read_only_root: bool,
     #[serde(default)]
     pub copy_dirs: Vec<String>,
+    #[serde(default)]
+    pub env: std::collections::HashMap<String, String>,
 }
 
 fn default_read_only_root() -> bool {

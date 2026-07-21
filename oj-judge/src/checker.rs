@@ -1,8 +1,7 @@
 use crate::backend::CheckerData;
 use crate::config::Config;
-use crate::container::ensure_container_mounted;
 use crate::sandbox::run_in_sandbox;
-use anyhow::{Result};
+use anyhow::{Context, Result};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -27,7 +26,7 @@ pub fn evaluate_result(
     }
 
     let checker = checker_data.unwrap();
-    log::info!("Running custom checker: {} (lang: {})", checker.name, checker.language);
+    tracing::info!("Running custom checker: {} (lang: {})", checker.name, checker.language);
 
     // Write user stdout to a temporary file
     let user_output_file = build_dir.join("user_output.txt");
@@ -43,7 +42,7 @@ pub fn evaluate_result(
         fs::write(&checker_src_file, checker_source)?;
 
         let compiler = if checker_lang == "c" { "gcc" } else { "g++" };
-        log::info!("Compiling custom checker with {}...", compiler);
+        tracing::info!("Compiling custom checker with {}...", compiler);
         let output = Command::new(compiler)
             .arg("-O3")
             .arg("-std=c++20")
@@ -70,7 +69,7 @@ pub fn evaluate_result(
     }
 
     // Determine command to run checker inside sandbox
-    let rootfs = ensure_container_mounted(config, checker_lang)?;
+    let checker_container_cfg = config.load_container_config(checker_lang).context("Failed to load checker container config")?;
     let exec_path: String;
     let exec_args: Vec<String>;
 
@@ -103,7 +102,7 @@ pub fn evaluate_result(
 
     // Run checker inside sandbox
     let sandbox_res = run_in_sandbox(
-        &rootfs,
+        &checker_container_cfg,
         &exec_path,
         exec_args,
         String::new(),
@@ -116,6 +115,9 @@ pub fn evaluate_result(
 
     match sandbox_res {
         Ok(res) => {
+            if let Some(sandbox_err) = res.sandbox_error {
+                return Err(anyhow::anyhow!("Checker sandbox setup error: {}", sandbox_err));
+            }
             let checker_msg = if !res.stderr.is_empty() {
                 res.stderr.trim().to_string()
             } else if !res.stdout.is_empty() {

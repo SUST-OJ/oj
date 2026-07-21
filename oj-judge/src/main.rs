@@ -14,7 +14,10 @@ use lapin::{
     options::{BasicAckOptions, BasicConsumeOptions, QueueDeclareOptions},
     types::FieldTable,
 };
-use log::{error, info};
+use std::env;
+use tracing::{error, info, warn};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use opentelemetry_otlp::WithExportConfig;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Deserialize;
 use std::fs;
@@ -28,9 +31,42 @@ struct SubmissionTask {
     submission_id: Uuid,
 }
 
+fn init_tracing() -> Result<()> {
+    let otel_addr = env::var("OTEL_COLLECTOR_ADDR").unwrap_or_else(|_| "http://localhost:4317".to_string());
+    
+    let tracer = opentelemetry_otlp::new_pipeline()
+        .tracing()
+        .with_exporter(
+            opentelemetry_otlp::new_exporter()
+                .tonic()
+                .with_endpoint(otel_addr),
+        )
+        .with_trace_config(
+            opentelemetry_sdk::trace::config().with_resource(opentelemetry_sdk::Resource::new(vec![
+                opentelemetry::KeyValue::new("service.name", env::var("SERVICE_NAME").unwrap_or_else(|_| "sustoj-judge".to_string())),
+            ])),
+        )
+        .install_batch(opentelemetry_sdk::runtime::Tokio)?;
+
+    let telemetry = tracing_opentelemetry::layer().with_tracer(tracer);
+    
+    let fmt_layer = tracing_subscriber::fmt::layer().with_target(false);
+    
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+
+    tracing_subscriber::registry()
+        .with(env_filter)
+        .with(fmt_layer)
+        .with(telemetry)
+        .init();
+
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    env_logger::init_from_env(env_logger::Env::default().default_filter_or("info"));
+    init_tracing().context("Failed to initialize tracing")?;
 
     let config = Config::from_env();
     let backend_url = config.backend_url.clone();
@@ -53,7 +89,7 @@ async fn main() -> Result<()> {
         nix::mount::MsFlags::empty(),
         None::<&str>,
     ) {
-        log::warn!("Failed to mount tmpfs onto /tmp: {:?}", e);
+        warn!("Failed to mount tmpfs onto /tmp: {:?}", e);
     }
 
     // Create system directories
@@ -61,8 +97,6 @@ async fn main() -> Result<()> {
     fs::create_dir_all("/tmp/judge_build")?;
     fs::create_dir_all("/tmp/judge_run")?;
 
-    // Populate container rootfs directories from container.json configs
-    container::populate_containers_rootfs(&config)?;
 
     // Connect to RabbitMQ
     // Connect to RabbitMQ with retries
@@ -74,7 +108,7 @@ async fn main() -> Result<()> {
                 break;
             }
             Err(e) => {
-                log::warn!("Failed to connect to RabbitMQ, retrying... (attempt {}): {}", i + 1, e);
+                warn!("Failed to connect to RabbitMQ, retrying... (attempt {}): {}", i + 1, e);
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             }
         }
@@ -112,7 +146,12 @@ async fn main() -> Result<()> {
         .default_headers(default_headers)
         .build()?;
 
-    let backend = BackendClient::new(client, backend_url);
+    let backend = std::sync::Arc::new(BackendClient::new(client, backend_url));
+    let config = std::sync::Arc::new(config);
+
+    let concurrency_limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).saturating_sub(1).max(1);
+    info!("Starting judge server with concurrency limit: {}", concurrency_limit);
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency_limit));
 
     info!("Waiting for submissions...");
     while let Some(delivery) = consumer.next().await {
@@ -135,15 +174,23 @@ async fn main() -> Result<()> {
 
         info!("Picked up submission: {} for problem: {}", task.submission_id, task.problem_id);
 
-        if let Err(e) = process_submission(&config, &backend, task.problem_id, task.submission_id).await {
-            error!("Error processing submission {}: {:?}", task.submission_id, e);
-        }
+        let config_clone = config.clone();
+        let backend_clone = backend.clone();
+        let permit = semaphore.clone().acquire_owned().await.unwrap();
 
-        if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
-            error!("Failed to ack delivery in RabbitMQ: {:?}", e);
-        }
+        tokio::spawn(async move {
+            if let Err(e) = process_submission(&config_clone, &backend_clone, task.problem_id, task.submission_id).await {
+                error!("Error processing submission {}: {:?}", task.submission_id, e);
+            }
+
+            if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
+                error!("Failed to ack delivery in RabbitMQ: {:?}", e);
+            }
+            drop(permit);
+        });
     }
 
+    opentelemetry::global::shutdown_tracer_provider();
     Ok(())
 }
 
@@ -243,7 +290,6 @@ async fn process_submission(
     let mut max_memory_usage = 0i64;
     let mut final_verdict = "AC".to_string();
 
-    let rootfs = config.get_container_rootfs(&sub_data.language);
 
     // 8. Iterate and evaluate testcases
     for tc in &testcases {
@@ -271,7 +317,7 @@ async fn process_submission(
 
         // Run user solution in custom container rootfs
         let run_result = sandbox::run_in_sandbox(
-            &rootfs,
+            &container_cfg,
             &container_cfg.run_cmd[0],
             container_cfg.run_cmd.clone(),
             stdin_content,
@@ -287,7 +333,9 @@ async fn process_submission(
                 let time_ms = res.elapsed_cpu_time as i64;
                 let mem_bytes = res.peak_memory_usage as i64;
 
-                let (tc_verdict, tc_msg) = if res.time_limit_exceeded {
+                let (tc_verdict, tc_msg) = if let Some(sandbox_err) = &res.sandbox_error {
+                    ("IE".to_string(), format!("Sandbox Setup Error: {}", sandbox_err))
+                } else if res.time_limit_exceeded {
                     ("TLE".to_string(), "Time Limit Exceeded".to_string())
                 } else if res.memory_limit_exceeded {
                     ("MLE".to_string(), "Memory Limit Exceeded".to_string())

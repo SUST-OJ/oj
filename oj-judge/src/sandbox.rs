@@ -3,8 +3,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use crate::config::ContainerConfig;
+
 pub fn run_in_sandbox(
-    rootfs: &Path,
+    container_cfg: &ContainerConfig,
     executable_path: &str,
     executable_args: Vec<String>,
     stdin: String,
@@ -14,6 +16,15 @@ pub fn run_in_sandbox(
     read_only_root: bool,
     disable_strict_mode: bool,
 ) -> Result<ssandbox::SandboxResult> {
+    let mut envs = vec![
+        ("PATH".to_string(), "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string()),
+        ("HOME".to_string(), "/tmp".to_string()),
+        ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
+    ];
+    for (k, v) in &container_cfg.env {
+        envs.push((k.clone(), v.clone()));
+    }
+
     let mut config = ssandbox::SandboxConfig {
         limits: ssandbox::SandboxLimits {
             time_limit: time_limit_ms,
@@ -29,15 +40,7 @@ pub fn run_in_sandbox(
         read_only_root,
         tmp_size: "256m".to_string(),
         disable_strict_mode,
-        env: vec![
-            (
-                "PATH".to_string(),
-                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(),
-            ),
-            ("HOME".to_string(), "/tmp".to_string()),
-            ("GOCACHE".to_string(), "/tmp".to_string()),
-            ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
-        ],
+        env: envs,
         ..Default::default()
     };
 
@@ -64,31 +67,32 @@ pub fn run_in_sandbox(
         },
     }];
 
-    log::info!("Creating ssandbox::Sandbox instance...");
+    for dir in &container_cfg.copy_dirs {
+        config.mountpoints.push(ssandbox::Mountpoint {
+            source: dir.clone(),
+            target: dir.clone(),
+            flags: ssandbox::MountFlags::ReadOnly,
+        });
+    }
+
+    tracing::info!("Creating ssandbox::Sandbox instance...");
     let mut sandbox = match ssandbox::Sandbox::new(config) {
         Ok(s) => s,
         Err(e) => {
-            log::error!("Failed to create ssandbox::Sandbox: {:?}", e);
+            tracing::error!("Failed to create ssandbox::Sandbox: {:?}", e);
             return Err(e);
         }
     };
-    log::info!("ssandbox::Sandbox instance created successfully!");
+    tracing::info!("ssandbox::Sandbox instance created successfully!");
 
-    log::info!("Calling clone_root with rootfs: {}...", rootfs.display());
-    if let Err(e) = sandbox.clone_root(rootfs.to_path_buf()) {
-        log::error!("clone_root failed: {:?}", e);
-        return Err(e);
-    }
-    log::info!("clone_root succeeded!");
-
-    log::info!("Calling sandbox.run()...");
+    tracing::info!("Calling sandbox.run()...");
     let res = match sandbox.run() {
         Ok(res) => res,
         Err(e) => {
-            log::error!("sandbox.run() failed: {:?}", e);
+            tracing::error!("sandbox.run() failed: {:?}", e);
             return Err(e).context("Sandbox run failed");
         }
     };
-    log::info!("sandbox.run() succeeded! Result: {:?}", res);
+    tracing::info!("sandbox.run() succeeded! Result: {:?}", res);
     Ok(res)
 }

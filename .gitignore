@@ -3,3 +3,10 @@
 .vscode/
 node_modules/
 .pnpm-store/
+
+# Terraform
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl

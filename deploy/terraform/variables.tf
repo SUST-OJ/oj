@@ -1,0 +1,59 @@
+variable "do_token" {
+  description = "DigitalOcean Personal Access Token"
+  type        = string
+  sensitive   = true
+}
+
+variable "region" {
+  description = "DigitalOcean region"
+  type        = string
+  default     = "sgp1"
+}
+
+variable "cluster_name" {
+  description = "Name of the Kubernetes cluster"
+  type        = string
+  default     = "sustoj-cluster"
+}
+
+variable "node_size" {
+  description = "Size of the worker nodes"
+  type        = string
+  default     = "s-2vcpu-4gb" # Sufficient for sandbox compilation and app running
+}
+
+variable "node_count" {
+  description = "Number of worker nodes"
+  type        = number
+  default     = 2
+}
+
+variable "db_size" {
+  description = "Size of the PostgreSQL database"
+  type        = string
+  default     = "db-s-1vcpu-2gb"
+}
+
+variable "redis_size" {
+  description = "Size of the Redis database"
+  type        = string
+  default     = "db-s-1vcpu-2gb"
+}
+
+variable "smtp_host" {
+  description = "SMTP Host for sending emails"
+  type        = string
+  default     = "smtp.sendgrid.net"
+}
+
+variable "smtp_port" {
+  description = "SMTP Port for sending emails"
+  type        = string
+  default     = "587"
+}
+
+variable "smtp_sender" {
+  description = "Email address to send from"
+  type        = string
+  default     = "noreply@sustoj.axcerus.com"
+}
