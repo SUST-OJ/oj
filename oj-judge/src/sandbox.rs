@@ -19,7 +19,6 @@ pub fn run_in_sandbox(
     let mut envs = vec![
         ("PATH".to_string(), "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string()),
         ("HOME".to_string(), "/tmp".to_string()),
-        ("GOCACHE".to_string(), "/tmp".to_string()),
         ("XDG_CACHE_HOME".to_string(), "/tmp".to_string()),
     ];
     for (k, v) in &container_cfg.env {
