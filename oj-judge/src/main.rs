@@ -146,7 +146,12 @@ async fn main() -> Result<()> {
         .default_headers(default_headers)
         .build()?;
 
-    let backend = BackendClient::new(client, backend_url);
+    let backend = std::sync::Arc::new(BackendClient::new(client, backend_url));
+    let config = std::sync::Arc::new(config);
+
+    let concurrency_limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).saturating_sub(1).max(1);
+    info!("Starting judge server with concurrency limit: {}", concurrency_limit);
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency_limit));
 
     info!("Waiting for submissions...");
     while let Some(delivery) = consumer.next().await {
@@ -169,13 +174,20 @@ async fn main() -> Result<()> {
 
         info!("Picked up submission: {} for problem: {}", task.submission_id, task.problem_id);
 
-        if let Err(e) = process_submission(&config, &backend, task.problem_id, task.submission_id).await {
-            error!("Error processing submission {}: {:?}", task.submission_id, e);
-        }
+        let config_clone = config.clone();
+        let backend_clone = backend.clone();
+        let permit = semaphore.clone().acquire_owned().await.unwrap();
 
-        if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
-            error!("Failed to ack delivery in RabbitMQ: {:?}", e);
-        }
+        tokio::spawn(async move {
+            if let Err(e) = process_submission(&config_clone, &backend_clone, task.problem_id, task.submission_id).await {
+                error!("Error processing submission {}: {:?}", task.submission_id, e);
+            }
+
+            if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
+                error!("Failed to ack delivery in RabbitMQ: {:?}", e);
+            }
+            drop(permit);
+        });
     }
 
     opentelemetry::global::shutdown_tracer_provider();
