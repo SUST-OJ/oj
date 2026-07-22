@@ -13,9 +13,11 @@ spec:
       labels:
         app: sustoj-judge
     spec:
+      imagePullSecrets:
+      - name: ghcr-secret
       containers:
       - name: judge
-        image: registry.digitalocean.com/sustoj-registry-98f8f4b4/sustoj-judge:latest
+        image: ghcr.io/sust-oj/oj/sustoj-judge:latest
         imagePullPolicy: Always
         resources:
           requests:

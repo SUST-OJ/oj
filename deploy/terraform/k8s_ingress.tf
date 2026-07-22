@@ -7,13 +7,18 @@ resource "helm_release" "ingress_nginx" {
   create_namespace = true
 
   set {
-    name  = "controller.publishService.enabled"
+    name  = "controller.hostNetwork"
     value = "true"
   }
 
   set {
-    name  = "controller.service.annotations.service\\.beta\\.kubernetes\\.io/do-loadbalancer-name"
-    value = "sustoj-loadbalancer"
+    name  = "controller.service.type"
+    value = "NodePort"
+  }
+
+  set {
+    name  = "controller.publishService.enabled"
+    value = "false"
   }
 }
 

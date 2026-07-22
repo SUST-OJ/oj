@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<title>SUST-OJ Presentation</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.min.css">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/theme/black.min.css" id="theme">
+	<style>
+		.reveal {
+			font-size: 120%;
+		}
+
+		.reveal h1,
+		.reveal h2,
+		.reveal h3 {
+			text-transform: none;
+		}
+
+		.reveal ul {
+			display: block;
+		}
+	</style>
+</head>
+
+<body>
+	<div class="reveal">
+		<div class="slides">
+
+			<section>
+				<h2>SUST-OJ</h2>
+				<h4>Shahjalal University of Science and Technology Online Judge</h4>
+				<p>A comprehensive platform for competitive programming, algorithmic problem solving, and automated code
+					judging.</p>
+			</section>
+
+			<section>
+				<h2>Our Team</h2>
+				<ul>
+					<li><strong>MD Gaziur Rahman Noor</strong> - 2024331063</li>
+					<li><strong>Shahnoor Islam Prantik</strong> - 2024331071</li>
+					<li><strong>Muhtaseem Al Mahmud</strong> - 2024331113</li>
+					<li><strong>Hossain Mohammad Nahdi</strong> - 2024331013</li>
+					<li><strong>Sheikh Ibnul Islam</strong> - 2024331028</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Features: Problem Draft</h2>
+				<ul>
+					<li><strong>Problem Creation:</strong> Instructors and problem setters can create, edit, and draft
+						algorithmic problems before publishing.</li>
+					<li><strong>Rich Formatting:</strong> Support for Markdown and LaTeX in problem descriptions.</li>
+					<li><strong>Testcase Management:</strong> Easily upload and manage input/output testcases for each
+						problem.</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Features: Solution Submission</h2>
+				<ul>
+					<li><strong>Multi-language Support:</strong> Submit solutions in various programming languages
+						(e.g., C, C++, Java, Python, Rust, Go).</li>
+					<li><strong>Real-time Feedback:</strong> Get instant feedback on your submissions including
+						Execution Time and Memory Usage.</li>
+					<li><strong>Verdict Insights:</strong> Clear categorization of verdicts such as Accepted (AC), Wrong
+						Answer (WA), Time Limit Exceeded (TLE), and Memory Limit Exceeded (MLE).</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Features: Student Verification</h2>
+				<ul>
+					<li><strong>Automatic Verification:</strong> Seamlessly verify university student identity using
+						official student <code>.edu</code> emails.</li>
+					<li><strong>Manual Verification:</strong> Option to upload University ID cards for manual
+						verification by administrators.</li>
+					<li><strong>Secure Access:</strong> Ensures platform integrity and restricts official contests to
+						verified university students.</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Software Architecture</h2>
+				<p>A modern, scalable microservices architecture:</p>
+				<img src="./system-diagram-simple.jpg" alt="System Architecture Diagram"
+					style="max-height: 350px; margin: 10px auto; display: block; border-radius: 8px;" />
+				<ul>
+					<li><strong>Frontend:</strong> Built with SvelteKit and Vite.</li>
+					<li><strong>Backend API:</strong> Written in Go (Gin framework) with PostgreSQL database and
+						RustFS/S3.</li>
+					<li><strong>Observability:</strong> Integrated with OpenTelemetry and Jaeger.</li>
+					<li><strong>Judging & Sandboxing:</strong> Dedicated worker services built in Rust.</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Sandboxing</h2>
+				<p>A highly secure, Rust-based environment (<code>ssandbox</code>) to safely execute untrusted code.</p>
+				<ul>
+					<li><strong>Resource Limits:</strong> Strict enforcement of constraints (Time, Memory, File Size,
+						Process Limits).</li>
+					<li><strong>Lightweight Containerization:</strong> Utilizes Linux namespaces, <code>cgroup</code>
+						for resource control, <code>pivot_root</code> for secure filesystem isolation, and
+						<code>seccomp</code> for system call filtering.
+					</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Judging</h2>
+				<p>The core evaluation engine (<code>oj-judge</code>) written in Rust.</p>
+				<ul>
+					<li><strong>Configuration:</strong> Language runtime environments and commands are declaratively
+						defined using <code>container.json</code>.</li>
+					<li><strong>Workflow:</strong> Fetches code &rarr; Compiles securely &rarr; Executes against hidden
+						testcases inside <code>ssandbox</code> &rarr; Generates verdict.</li>
+					<li><strong>Scalability:</strong> Capable of running multiple concurrent judging workers to handle
+						high submission loads.</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Deployment Strategy</h2>
+				<p>Automated, cloud-native deployment pipeline:</p>
+				<ul>
+					<li><strong>Containerization:</strong> All services are fully Dockerized.</li>
+					<li><strong>Orchestration:</strong> Managed using Kubernetes to ensure high availability and
+						automatic scaling.</li>
+					<li><strong>Infrastructure as Code:</strong> Cloud resources are provisioned dynamically using
+						Terraform.</li>
+				</ul>
+			</section>
+
+			<section>
+				<h2>Thank You</h2>
+				<p><strong>Live Link:</strong> <a href="https://sustoj.axcerus.com"
+						target="_blank">https://sustoj.axcerus.com</a></p>
+			</section>
+
+		</div>
+	</div>
+
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.min.js"></script>
+	<script>
+		Reveal.initialize({
+			hash: true,
+			slideNumber: true
+		});
+	</script>
+</body>
+
+</html>

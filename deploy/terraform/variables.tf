@@ -4,6 +4,20 @@ variable "do_token" {
   sensitive   = true
 }
 
+variable "spaces_access_key" {
+  description = "DigitalOcean Spaces Access Key"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "spaces_secret_key" {
+  description = "DigitalOcean Spaces Secret Key"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "region" {
   description = "DigitalOcean region"
   type        = string
@@ -25,7 +39,7 @@ variable "node_size" {
 variable "node_count" {
   description = "Number of worker nodes"
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "db_size" {
@@ -34,11 +48,6 @@ variable "db_size" {
   default     = "db-s-1vcpu-2gb"
 }
 
-variable "redis_size" {
-  description = "Size of the Redis database"
-  type        = string
-  default     = "db-s-1vcpu-2gb"
-}
 
 variable "smtp_host" {
   description = "SMTP Host for sending emails"

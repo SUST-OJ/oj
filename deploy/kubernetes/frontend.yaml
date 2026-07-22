@@ -13,9 +13,11 @@ spec:
       labels:
         app: sustoj-frontend
     spec:
+      imagePullSecrets:
+      - name: ghcr-secret
       containers:
       - name: web
-        image: registry.digitalocean.com/sustoj-registry-98f8f4b4/sustoj-frontend:latest
+        image: ghcr.io/sust-oj/oj/sustoj-frontend:latest
         imagePullPolicy: Always
         resources:
           requests:
