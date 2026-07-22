@@ -309,8 +309,8 @@
 								</svg>
 								<span class="text-xs font-semibold uppercase tracking-wider">Execution / Compiler Feedback</span>
 							</div>
-							<div class="relative overflow-hidden rounded-lg bg-[#101010] p-4 border border-[#232324]">
-								<pre class="overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text">{@html submission.status}</pre>
+							<div class="relative max-h-[500px] overflow-auto rounded-lg bg-[#101010] p-4 border border-[#232324]">
+								<pre class="font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text">{@html submission.status}</pre>
 							</div>
 						</div>
 					{/if}
@@ -406,7 +406,7 @@
 							>
 						{/if}
 					{:else}
-						<div class="flex max-h-[600px] flex-col gap-3 overflow-y-auto pr-1">
+						<div class="flex flex-col gap-3 pr-1">
 							{#each testcases as tc}
 								<div
 									class="flex flex-col overflow-hidden rounded-lg border border-[#232324] bg-[#101010]"
@@ -476,7 +476,7 @@
 													>Checker Output</span
 												>
 												<pre
-													class="min-h-12 overflow-x-auto rounded border border-[#232324] bg-[#101010] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text"><code
+													class="min-h-12 max-h-[400px] overflow-auto rounded border border-[#232324] bg-[#101010] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-[#aaaaad] select-text"><code
 														>{tc.checker_output || 'No checker output recorded.'}</code
 													></pre>
 											</div>
