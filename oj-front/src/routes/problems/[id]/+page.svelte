@@ -56,11 +56,16 @@
 		rust: `fn main() {\n    // Write your code here\n}`
 	};
 
-	// Auto-seed template if code is empty (untrack editor_code to prevent recursive tracking issues)
+	// Auto-seed template if code is empty or unchanged template
 	$effect(() => {
 		const lang = selected_lang;
 		untrack(() => {
-			if (!editor_code || !editor_code.trim()) {
+			const isUnchangedTemplate =
+				!editor_code ||
+				!editor_code.trim() ||
+				Object.values(languageTemplates).some((tmpl) => tmpl.trim() === editor_code.trim());
+
+			if (isUnchangedTemplate) {
 				editor_code = languageTemplates[lang] || '';
 			}
 		});
