@@ -33,7 +33,7 @@ variable "cluster_name" {
 variable "node_size" {
   description = "Size of the web worker node"
   type        = string
-  default     = "s-1vcpu-2gb" # $12/mo web node
+  default     = "s-2vcpu-4gb" # $24/mo web node
 }
 
 variable "judge_node_size" {
