@@ -421,7 +421,7 @@
 	// Svelte action to auto-render math equations in element using KaTeX
 	function renderMathAction(node: HTMLElement) {
 		const render = () => {
-			if (typeof window !== 'undefined' && (window as any).renderMathInElement) {
+			if (typeof window !== 'undefined' && (window as any).katex && (window as any).renderMathInElement) {
 				(window as any).renderMathInElement(node, {
 					delimiters: [
 						{ left: '$$', right: '$$', display: true },
@@ -435,7 +435,7 @@
 		render();
 
 		const checkInterval = setInterval(() => {
-			if (typeof window !== 'undefined' && (window as any).renderMathInElement) {
+			if (typeof window !== 'undefined' && (window as any).katex && (window as any).renderMathInElement) {
 				render();
 				clearInterval(checkInterval);
 			}
@@ -452,9 +452,9 @@
 <svelte:head>
 	<title>{problem?.title || 'Problem'} | SUST Online Judge</title>
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
-	<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </svelte:head>
 
 {#if loading}

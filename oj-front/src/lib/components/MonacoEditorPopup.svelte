@@ -48,9 +48,26 @@
 		}
 	});
 
+	let monacoLoaderPromise: Promise<typeof Monaco> | null = null;
+
+	function loadMonaco(): Promise<typeof Monaco> {
+		if (typeof window === 'undefined') {
+			return Promise.reject('SSR environment');
+		}
+		if ((window as any).monaco) {
+			return Promise.resolve((window as any).monaco);
+		}
+		if (!monacoLoaderPromise) {
+			monacoLoaderPromise = loader.init();
+		}
+		return monacoLoaderPromise;
+	}
+
 	onMount(async () => {
-		if (typeof window !== 'undefined') {
-			monaco = await loader.init();
+		try {
+			monaco = await loadMonaco();
+		} catch (err) {
+			console.error('Failed to load Monaco editor:', err);
 		}
 	});
 	

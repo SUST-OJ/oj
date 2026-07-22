@@ -458,7 +458,7 @@
 		const triggerRender = statement + inputFormat + outputFormat + note + editorial + title + previewActive + activeTab + scriptsLoaded + exampleInput + exampleOutput;
 		if ((previewActive || activeTab === 'details' || activeTab === 'editorial') && scriptsLoaded) {
 			tick().then(() => {
-				if (previewContainer && typeof window !== 'undefined' && (window as any).renderMathInElement) {
+				if (previewContainer && typeof window !== 'undefined' && (window as any).katex && (window as any).renderMathInElement) {
 					(window as any).renderMathInElement(previewContainer, {
 						delimiters: [
 							{ left: '$$', right: '$$', display: true },
@@ -476,9 +476,9 @@
 	<title>{problemId ? 'Edit Problem' : 'Create Problem'} | SUST Online Judge</title>
 	<meta name="description" content="Workspace for competitive programming problem creation and editing." />
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
-	<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </svelte:head>
 
 <div class="relative my-8 flex flex-col gap-6 font-sans text-white">
