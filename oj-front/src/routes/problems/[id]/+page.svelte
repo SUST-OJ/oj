@@ -667,7 +667,7 @@
 									{#each sampleTestcases as sample, idx}
 										<div class="flex flex-col gap-2.5">
 											<h3 class="text-xs font-bold tracking-wider text-[#EE964B] uppercase">
-												{sample.label ? `Example: ${sample.label}` : `Example ${sampleTestcases.length > 1 ? idx + 1 : ''}`}
+												{sampleTestcases.length > 1 ? `Example ${idx + 1}` : 'Example'}
 											</h3>
 											<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 												{#if sample.input}
