@@ -45,7 +45,7 @@ variable "node_count" {
 variable "db_size" {
   description = "Size of the PostgreSQL database"
   type        = string
-  default     = "db-s-1vcpu-2gb"
+  default     = "db-s-1vcpu-1gb"
 }
 
 
