@@ -4341,7 +4341,7 @@ export interface components {
         /** @enum {string} */
         "v1_models.UserType": "student" | "admin" | "problem_setter";
         /** @enum {string} */
-        "v1_models.VerdictType": "PENDING" | "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE" | "SE";
+        "v1_models.VerdictType": "PENDING" | "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE" | "SE" | "SK";
     };
     responses: never;
     parameters: never;

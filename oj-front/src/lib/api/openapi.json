@@ -5714,7 +5714,8 @@
                     "MLE",
                     "RE",
                     "CE",
-                    "SE"
+                    "SE",
+                    "SK"
                 ],
                 "x-enum-varnames": [
                     "VerdictPending",
@@ -5724,7 +5725,8 @@
                     "VerdictMLE",
                     "VerdictRE",
                     "VerdictCE",
-                    "VerdictSE"
+                    "VerdictSE",
+                    "VerdictSK"
                 ]
             }
         }

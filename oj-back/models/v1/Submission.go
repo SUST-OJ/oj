@@ -30,6 +30,7 @@ const (
 	VerdictRE      VerdictType = "RE"
 	VerdictCE      VerdictType = "CE"
 	VerdictSE      VerdictType = "SE"
+	VerdictSK      VerdictType = "SK"
 )
 
 // Submission represents the "sustoj"."Submissions" database table.

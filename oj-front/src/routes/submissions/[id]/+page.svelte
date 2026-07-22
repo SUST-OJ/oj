@@ -431,6 +431,12 @@
 												>
 													AC
 												</span>
+											{:else if tc.verdict === 'SK'}
+												<span
+													class="rounded border border-[#444445] bg-[#232324] px-2 py-0.5 text-[10px] font-bold text-[#89898b]"
+												>
+													SKIPPED
+												</span>
 											{:else if tc.verdict === 'PENDING'}
 												<span
 													class="animate-pulse rounded border border-blue-500/20 bg-blue-950/40 px-2 py-0.5 text-[10px] font-bold text-blue-400"

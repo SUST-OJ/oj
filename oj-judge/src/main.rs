@@ -321,7 +321,7 @@ async fn process_submission(
 
 
     // 8. Iterate and evaluate testcases
-    for tc in &testcases {
+    for (idx, tc) in testcases.iter().enumerate() {
         info!("Running testcase {} (serial {})...", tc.id, tc.serial);
 
         // Ensure testcase is cached locally
@@ -422,6 +422,31 @@ async fn process_submission(
                 },
             )
             .await?;
+
+        if verdict != "AC" {
+            info!(
+                "Testcase {} (serial {}) failed with verdict {}. Marking remaining testcases as SKIPPED.",
+                tc.id, tc.serial, verdict
+            );
+
+            // Mark all remaining unexecuted testcases as SK (Skipped)
+            for remaining_tc in &testcases[idx + 1..] {
+                let _ = backend
+                    .submit_testcase_result(
+                        submission_id,
+                        SubmitTestcaseResultRequest {
+                            testcase_id: remaining_tc.id,
+                            verdict: "SK".to_string(),
+                            checker_output: "Skipped due to earlier testcase failure".to_string(),
+                            time_spent: 0,
+                            memory_usage: 0,
+                            serial: remaining_tc.serial,
+                        },
+                    )
+                    .await;
+            }
+            break;
+        }
     }
 
     // 9. Send final grading status
