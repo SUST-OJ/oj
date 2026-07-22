@@ -48,7 +48,7 @@ resource "digitalocean_database_user" "sustoj_user" {
   settings {}
 }
 
-# Grant the sustoj user full access to the public schema (required for PG 15+ migrations)
+# Grant the sustoj user full access to schemas, tables, and sequences (required for PG 15+)
 resource "null_resource" "grant_schema_permissions" {
   depends_on = [
     digitalocean_database_user.sustoj_user,
@@ -68,7 +68,16 @@ resource "null_resource" "grant_schema_permissions" {
         -U ${digitalocean_database_cluster.postgres.user} \
         -d ${digitalocean_database_db.sustoj_db.name} \
         "sslmode=require" \
-        -c "GRANT ALL ON SCHEMA public TO ${digitalocean_database_user.sustoj_user.name};"
+        -c "GRANT ALL ON SCHEMA public TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "GRANT ALL ON SCHEMA ${digitalocean_database_db.sustoj_db.name} TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "GRANT ALL ON ALL TABLES IN SCHEMA ${digitalocean_database_db.sustoj_db.name} TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "GRANT ALL ON ALL SEQUENCES IN SCHEMA ${digitalocean_database_db.sustoj_db.name} TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "ALTER DEFAULT PRIVILEGES IN SCHEMA ${digitalocean_database_db.sustoj_db.name} GRANT ALL ON TABLES TO ${digitalocean_database_user.sustoj_user.name};" \
+        -c "ALTER DEFAULT PRIVILEGES IN SCHEMA ${digitalocean_database_db.sustoj_db.name} GRANT ALL ON SEQUENCES TO ${digitalocean_database_user.sustoj_user.name};"
     EOT
   }
 }
