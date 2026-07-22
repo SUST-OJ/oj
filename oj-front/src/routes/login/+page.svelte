@@ -17,8 +17,8 @@
 
 	$effect(() => {
 		if (authState.user) {
-			if (authState.user.type === 'admin') {
-				goto('/admin');
+			if (authState.user.type === 'admin' || authState.user.type === 'problem_setter') {
+				goto('/dashboard');
 			} else {
 				goto('/');
 			}
@@ -51,8 +51,8 @@
 				}
 			} else if (data?.success && data.data?.user) {
 				authState.user = data.data.user;
-				if (data.data.user.type === 'admin') {
-					goto('/admin');
+				if (authState.user.type === 'admin' || authState.user.type === 'problem_setter') {
+					goto('/dashboard');
 				} else {
 					goto('/');
 				}

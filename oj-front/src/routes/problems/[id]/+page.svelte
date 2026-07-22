@@ -3,6 +3,8 @@
 	import { page as sveltePage } from '$app/state';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 	import { Button, ButtonKind, MonacoEditorPopup } from '$lib/components';
+	import { toast } from 'svelte-sonner';
+	import { Tag } from 'lucide-svelte';
 	import { api, PUBLIC_API_URL } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
 	import { goto } from '$app/navigation';
@@ -262,15 +264,14 @@
 			});
 
 			if (error) {
+				toast.error(error.error?.message || 'Failed to submit solution.');
 				error_message = error.error?.message || 'Failed to submit solution.';
-			} else if (data?.success) {
-				success_message = 'Solution submitted successfully!';
-				active_tab = 'submission';
-				isEditorPopupOpen = false;
-				await loadSubmissions();
+			} else if (data?.success && data.data?.id) {
+				goto(`/submissions/${data.data.id}`);
 			}
 		} catch (err) {
 			console.error(err);
+			toast.error('Server connection error.');
 			error_message = 'Server connection error.';
 		} finally {
 			submitting = false;
@@ -404,42 +405,7 @@
 	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </svelte:head>
 
-{#if !authState.user && authState.initialized}
-	<!-- Elegant Unauthenticated Guard -->
-	<div
-		class="mx-auto my-16 flex max-w-md flex-col gap-5 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-8 text-center shadow-xl"
-	>
-		<div
-			class="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-orange-500/20 bg-orange-600/10"
-		>
-			<svg
-				class="text-primary h-8 w-8"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-				xmlns="http://www.w3.org/2000/svg"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
-					d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-				></path>
-			</svg>
-		</div>
-		<Heading class="font-bold text-white" level="2">Sign In Required</Heading>
-		<p class="text-sm leading-relaxed text-[#89898b]">
-			You must be authenticated to view problem statements and submit solutions.
-		</p>
-		<Button
-			kind={ButtonKind.PRIMARY}
-			class="w-full py-2.5 font-bold"
-			onclick={() => goto('/login')}
-		>
-			Sign In
-		</Button>
-	</div>
-{:else if loading}
+{#if loading}
 	<div class="flex items-center justify-center py-32">
 		<svg
 			class="text-primary h-12 w-12 animate-spin"
@@ -475,54 +441,25 @@
 			<!-- Left Sidebar Column (lg:col-span-4) -->
 			<div class="order-2 flex flex-col gap-6 lg:order-1 lg:col-span-4">
 				<!-- Contest / Dashboard Card -->
-				<div
-					class="flex flex-col gap-5 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md"
-				>
+				<div class="flex flex-col gap-5 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md">
 					<div class="flex flex-col gap-3">
 						<h3 class="text-base leading-snug font-bold text-white">SUST Online Judge</h3>
-						<div>
+						<div class="flex flex-col gap-2">
 							<button
 								onclick={() => goto('/problems')}
 								class="rounded-lg bg-[#e08e45] px-4 py-2 text-xs font-bold text-black shadow-sm transition-colors hover:bg-[#EE964B]"
 							>
 								Problems Archive
 							</button>
-						</div>
-					</div>
-
-					<div class="flex flex-col gap-3 border-t border-[#333334] pt-4">
-						<h4 class="text-xs font-bold tracking-wider text-[#89898b] uppercase">
-							Other Problems
-						</h4>
-						<div class="flex flex-col gap-2.5">
-							{#each sidebar_problems as sp}
+							{#if authState.user}
 								<button
-									onclick={() => goto('/problems/' + sp.id)}
-									class="flex items-center gap-2 text-left text-sm font-semibold transition-all duration-200 hover:translate-x-1
-									{sp.id === problemId ? 'text-primary font-bold' : 'text-[#aaaaad]'}"
+									class="rounded-lg border border-[#333334] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#232324]"
+									onclick={() => goto(`/submissions?problem_id=${problemId}&author=${authState.user?.username}`)}
 								>
-									{#if sp.id === problemId}
-										<span class="bg-primary h-1.5 w-1.5 rounded-full"></span>
-									{/if}
-									{sp.label}
+									My Submissions
 								</button>
-							{/each}
+							{/if}
 						</div>
-					</div>
-
-					<div class="grid grid-cols-2 gap-3 border-t border-[#333334] pt-4">
-						<button
-							onclick={() => goto('/problems')}
-							class="rounded-lg border border-[#333334] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#232324]"
-						>
-							Browse All
-						</button>
-						<button
-							class="rounded-lg border border-[#333334] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#232324]"
-							onclick={() => (active_tab = 'submission')}
-						>
-							My Submissions
-						</button>
 					</div>
 				</div>
 
@@ -536,14 +473,32 @@
 					</p>
 
 					<div class="mt-1 flex flex-col gap-3">
-						<button
-							onclick={() => {
-								isEditorPopupOpen = true;
-							}}
-							class="rounded-lg bg-[#e08e45] px-4 py-2.5 text-xs font-bold text-black shadow-sm transition-colors hover:bg-[#EE964B]"
-						>
-							Submit Code
-						</button>
+						{#if authState.user}
+							{#if authState.user.type === 'admin' || authState.user.type === 'setter' || authState.user.verified}
+								<button
+									onclick={() => {
+										isEditorPopupOpen = true;
+									}}
+									class="rounded-lg bg-[#e08e45] px-4 py-2.5 text-xs font-bold text-black shadow-sm transition-colors hover:bg-[#EE964B]"
+								>
+									Submit Code
+								</button>
+							{:else}
+								<button
+									onclick={() => goto('/settings')}
+									class="rounded-lg bg-red-950/30 border border-red-500/20 px-4 py-2.5 text-xs font-bold text-red-400 shadow-sm transition-colors hover:bg-red-900/40"
+								>
+									Verify Account to Submit
+								</button>
+							{/if}
+						{:else}
+							<button
+								onclick={() => goto('/login')}
+								class="rounded-lg bg-primary/20 px-4 py-2.5 text-xs font-bold text-primary shadow-sm transition-colors hover:bg-primary/30"
+							>
+								Log in to Submit
+							</button>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -857,20 +812,7 @@
 								<span
 									class="flex items-center gap-1.5 rounded-lg border border-[#333334] bg-[#232324] px-3.5 py-1.5 text-xs font-semibold text-[#aaaaad]"
 								>
-									<svg
-										class="text-primary h-3.5 w-3.5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-										xmlns="http://www.w3.org/2000/svg"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M7 7h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-										></path>
-									</svg>
+									<Tag class="text-primary h-3.5 w-3.5" />
 									{tag}
 								</span>
 							{/each}

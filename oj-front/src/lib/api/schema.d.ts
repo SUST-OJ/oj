@@ -553,6 +553,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/judge/problems/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Problem Limits (Judge Only)
+         * @description Returns a problem's execution limits (time and memory). Restricted strictly to authorized judge servers.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Judge Server Secret Key */
+                    "X-Judge-Server-Secret": string;
+                };
+                path: {
+                    /** @description Problem ID */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"] & {
+                            data?: components["schemas"]["judge.JudgeProblemLimitsResponse"];
+                        };
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/judge/problems/{id}/checker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Problem Checker (Judge Only)
+         * @description Returns the custom checker details for a problem. Restricted strictly to authorized judge servers.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Judge Server Secret Key */
+                    "X-Judge-Server-Secret": string;
+                };
+                path: {
+                    /** @description Problem ID */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"] & {
+                            data?: components["schemas"]["judge.JudgeCheckerResponse"];
+                        };
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/judge/problems/{id}/testcases": {
         parameters: {
             query?: never;
@@ -2284,8 +2450,12 @@ export interface paths {
                 query?: {
                     /** @description Filter by Problem ID (UUID) */
                     problem_id?: string;
-                    /** @description Filter by Author ID (UUID) — admin/setter only */
-                    author_id?: string;
+                    /** @description Filter by Author Username */
+                    author?: string;
+                    /** @description Filter by Language */
+                    language?: string;
+                    /** @description Filter by Verdict */
+                    verdict?: string;
                     /** @description Page number (default: 1) */
                     page?: number;
                     /** @description Items per page (default: 20, max: 100) */
@@ -2606,8 +2776,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create User
-         * @description Allows admins to create any user role.
+         * Create a new user
+         * @description Creates a new user (admin only).
          */
         post: {
             parameters: {
@@ -2616,7 +2786,7 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            /** @description New user details */
+            /** @description Create User Payload */
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["users.AdminCreateUserRequest"];
@@ -3126,6 +3296,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/users/profile/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Public Profile
+         * @description Get public profile of a user by their username
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Username */
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"] & {
+                            data?: components["schemas"]["users.GetPublicProfileResponse"];
+                        };
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Public Users
+         * @description Searches for users by username (public). Returns up to 10 users.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Search query matching username */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"] & {
+                            data?: components["schemas"]["users.PublicUserSearchResponse"][];
+                        };
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/verify-manual": {
         parameters: {
             query?: never;
@@ -3490,6 +3775,20 @@ export interface components {
             otp: string;
             student_email: string;
         };
+        "judge.JudgeCheckerResponse": {
+            id?: string;
+            is_default?: boolean;
+            language?: components["schemas"]["v1_models.ProgLanguage"];
+            name?: string;
+            source_code?: string;
+        };
+        "judge.JudgeProblemLimitsResponse": {
+            id?: string;
+            /** @description in MB */
+            memory_limit?: number;
+            /** @description in seconds */
+            time_limit?: number;
+        };
         "judge.JudgeTestcaseResponse": {
             has_output?: boolean;
             id?: string;
@@ -3575,7 +3874,7 @@ export interface components {
             source_code: string;
         };
         "submissions.SubmissionListResponse": {
-            items?: components["schemas"]["v1_models.Submission"][];
+            items?: components["schemas"]["v1_models.SubmissionWithDetails"][];
             limit?: number;
             page?: number;
             total?: number;
@@ -3583,7 +3882,6 @@ export interface components {
         "users.AdminCreateUserRequest": {
             email: string;
             full_name: string;
-            password: string;
             /** @enum {unknown} */
             type: "student" | "admin" | "problem_setter";
             username: string;
@@ -3605,6 +3903,11 @@ export interface components {
         "users.DeleteMeRequest": {
             password: string;
         };
+        "users.GetPublicProfileResponse": {
+            profile?: components["schemas"]["users.PublicProfileResponse"];
+            solved_problems?: components["schemas"]["users.SolvedProblem"][];
+            stats?: components["schemas"]["users.UserStats"];
+        };
         "users.PendingVerificationResponse": {
             created_at?: string;
             email?: string;
@@ -3617,6 +3920,17 @@ export interface components {
             user_id?: string;
             username?: string;
         };
+        "users.PublicProfileResponse": {
+            full_name?: string;
+            id?: string;
+            joined_at?: string;
+            type?: components["schemas"]["v1_models.UserType"];
+            username?: string;
+        };
+        "users.PublicUserSearchResponse": {
+            id?: string;
+            username?: string;
+        };
         "users.RequestEmailChangeOTPRequest": {
             email: string;
             password: string;
@@ -3624,6 +3938,10 @@ export interface components {
         "users.ReviewVerificationRequest": {
             /** @enum {string} */
             status: "approved" | "rejected";
+        };
+        "users.SolvedProblem": {
+            id?: string;
+            title?: string;
         };
         "users.UpdateMeRequest": {
             full_name: string;
@@ -3644,6 +3962,10 @@ export interface components {
             updated_at?: string;
             username?: string;
             verified?: boolean;
+        };
+        "users.UserStats": {
+            accepted_submissions?: number;
+            total_submissions?: number;
         };
         "v1_models.ApiError": {
             /** @description Useful for field-specific validation errors */
@@ -3740,6 +4062,20 @@ export interface components {
             serial?: number;
             submission_id?: string;
             testcase_id?: string;
+            time_spent?: number;
+            verdict?: components["schemas"]["v1_models.VerdictType"];
+        };
+        "v1_models.SubmissionWithDetails": {
+            author_id?: string;
+            author_username?: string;
+            average_memory_usage?: number;
+            created_at?: string;
+            id?: string;
+            language?: components["schemas"]["v1_models.ProgLanguage"];
+            problem_id?: string;
+            problem_title?: string;
+            source_code?: string;
+            status?: string;
             time_spent?: number;
             verdict?: components["schemas"]["v1_models.VerdictType"];
         };

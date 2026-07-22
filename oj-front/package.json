@@ -42,7 +42,9 @@
 		"@monaco-editor/loader": "^1.7.0",
 		"@squircle-js/svelte": "^0.1.0",
 		"highlight.js": "^11.11.1",
+		"lucide-svelte": "^1.0.1",
 		"monaco-editor": "^0.56.0",
-		"openapi-fetch": "^0.17.0"
+		"openapi-fetch": "^0.17.0",
+		"svelte-sonner": "^1.1.1"
 	}
 }

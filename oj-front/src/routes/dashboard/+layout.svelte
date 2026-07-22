@@ -11,7 +11,7 @@
 		if (authState.initialized) {
 			if (!authState.user) {
 				goto('/login');
-			} else if (authState.user.type !== 'admin') {
+			} else if (authState.user.type !== 'admin' && authState.user.type !== 'problem_setter') {
 				goto('/');
 			}
 		}
@@ -50,7 +50,7 @@
 			></path>
 		</svg>
 	</div>
-{:else if authState.user && authState.user.type === 'admin'}
+{:else if authState.user && (authState.user.type === 'admin' || authState.user.type === 'problem_setter')}
 	<div class="fixed inset-0 z-[999] flex flex-col lg:flex-row bg-[#101010] text-white font-sans overflow-hidden">
 		<!-- Mobile Header (Visible only on screens below lg) -->
 		<header class="flex items-center gap-4 border-b border-[#333334] bg-[#101010] px-6 py-4 lg:hidden shrink-0">
@@ -71,7 +71,7 @@
 
 			<div class="flex items-center gap-3">
 				<img class="w-8" src={LogoFull} alt="SUST OJ Logo" />
-				<span class="text-xs font-bold tracking-wider text-orange-500 uppercase">SUST OJ Admin</span>
+				<span class="text-xs font-bold tracking-wider text-orange-500 uppercase">SUST OJ Dashboard</span>
 			</div>
 		</header>
 
@@ -83,15 +83,15 @@
 					<img class="w-10" src={LogoFull} alt="SUST OJ Logo" />
 					<div class="flex flex-col">
 						<span class="text-sm font-bold tracking-wider text-orange-500 uppercase">SUST OJ</span>
-						<span class="text-[11px] text-[#89898b] font-medium">The SUST Online Judge</span>
+						<span class="text-[11px] text-[#89898b] font-medium">Dashboard Workspace</span>
 					</div>
 				</div>
 
 				<!-- Navigation Menu -->
 				<nav class="flex flex-col gap-2">
 					<a
-						href="/admin"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute === '/admin'
+						href="/dashboard"
+						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute === '/dashboard'
 							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
 							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
 					>
@@ -102,8 +102,8 @@
 					</a>
 
 					<a
-						href="/admin/problems"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/admin/problems')
+						href="/dashboard/problems"
+						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/dashboard/problems')
 							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
 							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
 					>
@@ -113,17 +113,19 @@
 						Problem Management
 					</a>
 
-					<a
-						href="/admin/users"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/admin/users')
-							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
-							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
-					>
-						<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
-						</svg>
-						User Management
-					</a>
+					{#if authState.user?.type === 'admin'}
+						<a
+							href="/dashboard/users"
+							class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/dashboard/users')
+								? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
+								: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
+						>
+							<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+							</svg>
+							User Management
+						</a>
+					{/if}
 				</nav>
 			</div>
 
@@ -172,15 +174,15 @@
 					<img class="w-10" src={LogoFull} alt="SUST OJ Logo" />
 					<div class="flex flex-col">
 						<span class="text-sm font-bold tracking-wider text-orange-500 uppercase">SUST OJ</span>
-						<span class="text-[11px] text-[#89898b] font-medium">The SUST Online Judge</span>
+						<span class="text-[11px] text-[#89898b] font-medium">Dashboard Workspace</span>
 					</div>
 				</div>
 
 				<!-- Navigation Menu -->
 				<nav class="flex flex-col gap-2">
 					<a
-						href="/admin"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute === '/admin'
+						href="/dashboard"
+						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute === '/dashboard'
 							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
 							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
 					>
@@ -191,8 +193,8 @@
 					</a>
 
 					<a
-						href="/admin/problems"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/admin/problems')
+						href="/dashboard/problems"
+						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/dashboard/problems')
 							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
 							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
 					>
@@ -202,17 +204,19 @@
 						Problem Management
 					</a>
 
-					<a
-						href="/admin/users"
-						class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/admin/users')
-							? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
-							: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
-					>
-						<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
-						</svg>
-						User Management
-					</a>
+					{#if authState.user?.type === 'admin'}
+						<a
+							href="/dashboard/users"
+							class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold tracking-tight transition-all duration-200 {activeRoute.startsWith('/dashboard/users')
+								? 'bg-[#f97738] text-white shadow-lg shadow-orange-500/20'
+								: 'text-[#89898b] hover:bg-[#1b1b1c] hover:text-white'}"
+						>
+							<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+							</svg>
+							User Management
+						</a>
+					{/if}
 				</nav>
 			</div>
 

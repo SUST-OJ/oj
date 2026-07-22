@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '$lib/api';
+	import { authState } from '$lib/api/auth.svelte';
 	import { Heading } from '$lib/components';
 
 	let stats = $state({
@@ -20,20 +21,30 @@
 		stats.loading = true;
 		stats.error = '';
 		try {
-			const [usersRes, pubRes, pendRes, draftRes, verifRes] = await Promise.all([
-				api.GET('/v1/users', { params: { query: { limit: 100 } } }),
+			const fetchPromises = [
 				api.GET('/v1/problems', { params: { query: { status: 'published', limit: 1 } } }),
 				api.GET('/v1/problems', { params: { query: { status: 'pending', limit: 1 } } }),
-				api.GET('/v1/problems', { params: { query: { status: 'draft', limit: 1 } } }),
-				api.GET('/v1/users/admin/verify-manual')
-			]);
+				api.GET('/v1/problems', { params: { query: { status: 'draft', limit: 1 } } })
+			];
 
-			if (usersRes.data?.success) {
+			let usersRes: any, verifRes: any;
+			if (authState.user?.type === 'admin') {
+				const adminPromises = await Promise.all([
+					api.GET('/v1/users', { params: { query: { limit: 100 } } }),
+					api.GET('/v1/users/admin/verify-manual')
+				]);
+				usersRes = adminPromises[0];
+				verifRes = adminPromises[1];
+			}
+
+			const [pubRes, pendRes, draftRes] = await Promise.all(fetchPromises);
+
+			if (usersRes && usersRes.data?.success) {
 				const users = usersRes.data.data?.users || [];
 				stats.totalUsers = usersRes.data.data?.total || users.length;
-				stats.admins = users.filter((u) => u.type === 'admin').length;
-				stats.problemSetters = users.filter((u) => u.type === 'problem_setter').length;
-				stats.students = users.filter((u) => u.type === 'student').length;
+				stats.admins = users.filter((u: any) => u.type === 'admin').length;
+				stats.problemSetters = users.filter((u: any) => u.type === 'problem_setter').length;
+				stats.students = users.filter((u: any) => u.type === 'student').length;
 			}
 			if (pubRes.data?.success) {
 				stats.publishedProblems = pubRes.data.data?.total || 0;
@@ -44,7 +55,7 @@
 			if (draftRes.data?.success) {
 				stats.draftProblems = draftRes.data.data?.total || 0;
 			}
-			if (verifRes.data?.success) {
+			if (verifRes && verifRes.data?.success) {
 				stats.pendingVerifications = verifRes.data.data?.length || 0;
 			}
 		} catch (err) {
@@ -100,6 +111,7 @@
 
 		<!-- Stats Grid -->
 		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+			{#if authState.user?.type === 'admin'}
 			<!-- User stats card -->
 			<div
 				class="group flex flex-col justify-between rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md transition-all duration-300 hover:border-orange-500/30 hover:shadow-xl hover:shadow-orange-500/5"
@@ -130,27 +142,48 @@
 				</div>
 
 				<!-- Split stats -->
-				<div class="mt-6 flex flex-col gap-2.5 border-t border-[#333334] pt-4 text-xs font-semibold">
-					<div class="flex justify-between text-[#89898b]">
-						<span>Students</span>
-						<span class="text-white">{stats.students}</span>
+				<div class="mt-6 flex flex-col gap-3.5 border-t border-[#333334] pt-4 text-xs font-semibold">
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Students</span>
+							<span class="text-white">{stats.students}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-orange-500 transition-all duration-500"
+								style="width: {stats.totalUsers ? (stats.students / stats.totalUsers) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
-					<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
-						<div
-							class="h-full bg-orange-500 transition-all duration-500"
-							style="width: {stats.totalUsers ? (stats.students / stats.totalUsers) * 100 : 0}%"
-						></div>
+
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Problem Setters</span>
+							<span class="text-white">{stats.problemSetters}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-blue-500 transition-all duration-500"
+								style="width: {stats.totalUsers ? (stats.problemSetters / stats.totalUsers) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
-					<div class="flex justify-between text-[#89898b]">
-						<span>Problem Setters</span>
-						<span class="text-white">{stats.problemSetters}</span>
-					</div>
-					<div class="flex justify-between text-[#89898b]">
-						<span>Admins</span>
-						<span class="text-white">{stats.admins}</span>
+
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Admins</span>
+							<span class="text-white">{stats.admins}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-red-500 transition-all duration-500"
+								style="width: {stats.totalUsers ? (stats.admins / stats.totalUsers) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
 				</div>
 			</div>
+			{/if}
 
 			<!-- Problem stats card -->
 			<div
@@ -183,18 +216,44 @@
 				</div>
 
 				<!-- Split stats -->
-				<div class="mt-6 flex flex-col gap-2.5 border-t border-[#333334] pt-4 text-xs font-semibold">
-					<div class="flex justify-between text-[#89898b]">
-						<span>Published</span>
-						<span class="text-emerald-400">{stats.publishedProblems}</span>
+				<div class="mt-6 flex flex-col gap-3.5 border-t border-[#333334] pt-4 text-xs font-semibold">
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Published</span>
+							<span class="text-emerald-400">{stats.publishedProblems}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-emerald-500 transition-all duration-500"
+								style="width: {(stats.publishedProblems + stats.pendingProblems + stats.draftProblems) ? (stats.publishedProblems / (stats.publishedProblems + stats.pendingProblems + stats.draftProblems)) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
-					<div class="flex justify-between text-[#89898b]">
-						<span>Pending Approval</span>
-						<span class="text-yellow-500">{stats.pendingProblems}</span>
+
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Pending Approval</span>
+							<span class="text-yellow-500">{stats.pendingProblems}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-yellow-500 transition-all duration-500"
+								style="width: {(stats.publishedProblems + stats.pendingProblems + stats.draftProblems) ? (stats.pendingProblems / (stats.publishedProblems + stats.pendingProblems + stats.draftProblems)) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
-					<div class="flex justify-between text-[#89898b]">
-						<span>Drafts</span>
-						<span class="text-[#89898b]">{stats.draftProblems}</span>
+
+					<div class="flex flex-col gap-1.5">
+						<div class="flex justify-between text-[#89898b]">
+							<span>Drafts</span>
+							<span class="text-[#89898b]">{stats.draftProblems}</span>
+						</div>
+						<div class="h-1.5 w-full overflow-hidden rounded-full bg-[#2a2a2b]">
+							<div
+								class="h-full bg-[#5f5f61] transition-all duration-500"
+								style="width: {(stats.publishedProblems + stats.pendingProblems + stats.draftProblems) ? (stats.draftProblems / (stats.publishedProblems + stats.pendingProblems + stats.draftProblems)) * 100 : 0}%"
+							></div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -246,23 +305,6 @@
 						</svg>
 					</a>
 				</div>
-			</div>
-		</div>
-
-		<!-- Quick Links / Guide section -->
-		<div class="mt-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md">
-			<Heading level="3" class="text-lg font-bold text-white mb-4">OJ Administrator Console</Heading>
-			<p class="text-sm text-[#89898b] leading-relaxed mb-4">
-				Welcome to the admin panel. From this interface, you can audit user manual verifications,
-				manage setter collaborations, review pending programming problem statements, update memory/time limits, and publish them to the public list.
-			</p>
-			<div class="flex gap-4">
-				<a href="/admin/users" class="text-xs font-bold text-[#f97738] hover:underline"
-					>Manage Users &rarr;</a
-				>
-				<a href="/admin/problems" class="text-xs font-bold text-[#f97738] hover:underline"
-					>Manage Problems &rarr;</a
-				>
 			</div>
 		</div>
 	{/if}

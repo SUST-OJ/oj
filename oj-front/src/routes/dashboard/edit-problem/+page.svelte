@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -14,8 +15,7 @@
 	let saving = $state(false);
 	let errorMessage = $state('');
 	let successMessage = $state('');
-	let toastMessage = $state('');
-
+	
 	// Active workspace tab
 	type Tab = 'details' | 'editorial' | 'testcases' | 'checker';
 	let activeTab = $state<Tab>('details');
@@ -51,12 +51,7 @@
 	// Preview Element for KaTeX LaTeX rendering
 	let previewContainer: HTMLElement | null = $state(null);
 
-	function showToast(msg: string) {
-		toastMessage = msg;
-		setTimeout(() => {
-			if (toastMessage === msg) toastMessage = '';
-		}, 4000);
-	}
+
 
 	function parseSavedStatement(fullStatement: string) {
 		let mainStatement = fullStatement || '';
@@ -210,11 +205,11 @@
 
 	async function handleSaveDraft(changeStatus: typeof status | null = null) {
 		if (!title.trim()) {
-			showToast('Title is required.');
+			toast.error('Title is required.');
 			return;
 		}
 		if (statement.trim().length < 5) {
-			showToast('Problem statement must be at least 5 characters long.');
+			toast.error('Problem statement must be at least 5 characters long.');
 			return;
 		}
 
@@ -251,7 +246,7 @@
 					errorMessage = error.error?.message || 'Failed to create problem draft.';
 				} else if (data?.success && data.data) {
 					successMessage = 'Problem draft created successfully!';
-					goto(`/draft?id=${data.data.id}`);
+					goto(`/dashboard/edit-problem?id=${data.data.id}`);
 				}
 			} else {
 				// Update existing draft
@@ -276,7 +271,7 @@
 				} else if (data?.success && data.data) {
 					successMessage = 'Draft saved successfully.';
 					status = nextStatus;
-					showToast('Draft saved successfully.');
+					toast.error('Draft saved successfully.');
 				}
 			}
 		} catch (err) {
@@ -329,9 +324,9 @@
 			});
 
 			if (error) {
-				showToast(error.error?.message || 'Failed to delete testcase.');
+				toast.error(error.error?.message || 'Failed to delete testcase.');
 			} else if (data?.success) {
-				showToast('Testcase deleted.');
+				toast.error('Testcase deleted.');
 				await fetchTestcases();
 			}
 		} catch (err) {
@@ -355,9 +350,9 @@
 			});
 
 			if (error) {
-				showToast(error.error?.message || 'Failed to update testcase.');
+				toast.error(error.error?.message || 'Failed to update testcase.');
 			} else if (data?.success) {
-				showToast('Testcase sample status updated.');
+				toast.error('Testcase sample status updated.');
 				await fetchTestcases();
 			}
 		} catch (err) {
@@ -368,7 +363,7 @@
 	async function handleSaveChecker() {
 		if (!problemId) return;
 		if (!checkerSource.trim()) {
-			showToast('Checker source code is required.');
+			toast.error('Checker source code is required.');
 			return;
 		}
 
@@ -390,7 +385,7 @@
 				errorMessage = error.error?.message || 'Failed to update custom checker.';
 			} else if (data?.success) {
 				successMessage = 'Custom checker saved successfully!';
-				showToast('Checker saved.');
+				toast.error('Checker saved.');
 			}
 		} catch (err) {
 			console.error(err);
@@ -428,14 +423,35 @@
 	// Markdown parsing helper
 	function parseMarkdown(text: string): string {
 		const _ = scriptsLoaded;
-		if (typeof window !== 'undefined' && (window as any).marked) {
-			try {
-				return (window as any).marked.parse(text);
-			} catch (e) {
-				console.error(e);
+		if (typeof window === 'undefined' || !(window as any).marked) return text;
+		return (window as any).marked.parse(text || '');
+	}
+
+	import { PUBLIC_API_URL } from '$lib/api';
+
+	async function downloadTestcaseFile(url: string, type: 'input' | 'output', testcaseId: string) {
+		try {
+			const res = await fetch(`${PUBLIC_API_URL}${url}`, {
+				credentials: 'include'
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => ({}));
+				toast.error(data.error?.message || `Failed to download ${type} file`);
+				return;
 			}
+			const blob = await res.blob();
+			const objUrl = window.URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = objUrl;
+			a.download = `${type}_${testcaseId.substring(0, 8)}.txt`;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			window.URL.revokeObjectURL(objUrl);
+		} catch (e) {
+			console.error(e);
+			toast.error(`Error downloading ${type} file`);
 		}
-		return text.replace(/\n/g, '<br/>');
 	}
 
 	$effect(() => {
@@ -466,20 +482,13 @@
 </svelte:head>
 
 <div class="relative my-8 flex flex-col gap-6 font-sans text-white">
-	<!-- Toast Notification -->
-	{#if toastMessage}
-		<div
-			class="fixed top-6 right-6 z-[1000] rounded-xl border border-orange-500/20 bg-[#1b1b1c] px-5 py-3.5 shadow-2xl text-xs font-bold text-orange-400 animate-bounce"
-		>
-			{toastMessage}
-		</div>
-	{/if}
+	
 
 	<!-- Header Area -->
 	<div class="flex flex-col justify-between gap-4 border-b border-[#333334] pb-5 sm:flex-row sm:items-center">
 		<div class="flex flex-col gap-1.5">
 			<Heading level="1" class="text-3xl font-extrabold tracking-tight">
-				{problemId ? 'Problem Creator Studio' : 'Create New Problem'}
+				{problemId ? 'Edit Problem' : 'Create New Problem'}
 			</Heading>
 			<p class="text-sm text-[#89898b]">
 				{#if problemId}
@@ -498,7 +507,7 @@
 				disabled={saving}
 				class="flex h-10 items-center justify-center rounded-xl bg-[#2a2a2b] px-4 text-xs font-bold text-white border border-[#333334] hover:bg-[#3a3a3b] cursor-pointer transition-colors"
 			>
-				{saving ? 'Saving...' : 'Save Draft'}
+				{saving ? 'Saving...' : (status === 'published' ? 'Save Problem' : 'Save Draft')}
 			</button>
 
 			{#if problemId}
@@ -519,6 +528,15 @@
 						class="flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer transition-colors"
 					>
 						Publish Problem
+					</button>
+				{:else if status === 'published'}
+					<button
+						type="button"
+						onclick={() => handleSaveDraft('draft')}
+						disabled={saving}
+						class="flex h-10 items-center justify-center rounded-xl bg-red-600 px-4 text-xs font-bold text-white hover:bg-red-500 cursor-pointer transition-colors"
+					>
+						Unpublish Problem
 					</button>
 				{/if}
 			{/if}
@@ -987,21 +1005,21 @@
 															</td>
 															<td class="py-3 px-4 font-medium text-[#aaaaad]">{tc.has_output ? 'Yes' : 'No'}</td>
 															<td class="py-3 pl-4 text-right flex justify-end gap-2.5">
-																<a
-																	href={tc.input_url}
-																	target="_blank"
-																	class="text-orange-400 hover:underline hover:text-orange-300 font-semibold"
+																<button
+																	type="button"
+																	onclick={() => downloadTestcaseFile(tc.input_url, 'input', tc.id)}
+																	class="text-orange-400 hover:underline hover:text-orange-300 font-semibold cursor-pointer"
 																>
 																	Input
-																</a>
+																</button>
 																{#if tc.has_output && tc.output_url}
-																	<a
-																		href={tc.output_url}
-																		target="_blank"
-																		class="text-orange-400 hover:underline hover:text-orange-300 font-semibold"
+																	<button
+																		type="button"
+																		onclick={() => downloadTestcaseFile(tc.output_url, 'output', tc.id)}
+																		class="text-orange-400 hover:underline hover:text-orange-300 font-semibold cursor-pointer"
 																	>
 																		Output
-																	</a>
+																	</button>
 																{/if}
 																<button
 																	type="button"

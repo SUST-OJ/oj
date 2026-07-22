@@ -106,10 +106,14 @@
 	}
 </script>
 
+<svelte:window onkeydown={(e) => { if (isOpen && e.key === 'Escape') close(); }} />
+
 {#if isOpen}
 	<div 
 		class="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm"
 		transition:fade={{ duration: 150 }}
+		onclick={(e) => { if (e.target === e.currentTarget) close(); }}
+		aria-hidden="true"
 	>
 		<div 
 			class="flex h-[90vh] w-[90vw] max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#333334] bg-[#1b1b1c] shadow-2xl"
