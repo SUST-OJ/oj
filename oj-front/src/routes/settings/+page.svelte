@@ -3,11 +3,12 @@
 	import { authState } from '$lib/api/auth.svelte';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
 
 	// ---------------------
 	// State
 	// ---------------------
-	type Tab = 'overview' | 'edit-name' | 'edit-email' | 'edit-student-email' | 'verify-manual';
+	type Tab = 'overview' | 'sessions' | 'edit-name' | 'edit-email' | 'edit-student-email' | 'verify-manual';
 	let active_tab = $state<Tab>('overview');
 
 	let profile = $state<any>(null);
@@ -55,6 +56,109 @@
 	let verifications = $state<any[]>([]);
 	let loading_verifications = $state(false);
 	let last_verification = $derived(verifications[0] || null);
+
+	// ---------------------
+	// Sessions State
+	// ---------------------
+	let sessions = $state<any[]>([]);
+	let loading_sessions = $state(false);
+	let revoking_id = $state<string | null>(null);
+	let revoking_all_others = $state(false);
+
+	async function loadSessions() {
+		loading_sessions = true;
+		try {
+			const { data, error } = await api.GET('/v1/users/me/sessions');
+			if (data?.success && data.data) {
+				sessions = (data.data as any[]) || [];
+			}
+		} catch (err) {
+			console.error('Failed to load active sessions', err);
+		} finally {
+			loading_sessions = false;
+		}
+	}
+
+	async function handleRevokeSession(id: string) {
+		revoking_id = id;
+		try {
+			const { data, error } = await api.DELETE('/v1/users/me/sessions/{id}', {
+				params: { path: { id } }
+			});
+			if (error) {
+				toast.error((error as any)?.error?.message || 'Failed to revoke session.');
+			} else if (data?.success) {
+				toast.success('Session revoked successfully.');
+				await loadSessions();
+			}
+		} catch (err) {
+			console.error(err);
+			toast.error('Error revoking session.');
+		} finally {
+			revoking_id = null;
+		}
+	}
+
+	async function handleRevokeOtherSessions() {
+		if (!confirm('Are you sure you want to log out of all other devices?')) return;
+		revoking_all_others = true;
+		try {
+			const { data, error } = await api.DELETE('/v1/users/me/sessions');
+			if (error) {
+				toast.error((error as any)?.error?.message || 'Failed to revoke other sessions.');
+			} else if (data?.success) {
+				toast.success('All other sessions revoked successfully.');
+				await loadSessions();
+			}
+		} catch (err) {
+			console.error(err);
+			toast.error('Error revoking other sessions.');
+		} finally {
+			revoking_all_others = false;
+		}
+	}
+
+	function parseUserAgent(ua?: string): { name: string; isMobile: boolean } {
+		if (!ua) return { name: 'Unknown Device', isMobile: false };
+		const lower = ua.toLowerCase();
+
+		let browser = 'Browser';
+		if (lower.includes('firefox')) browser = 'Firefox';
+		else if (lower.includes('edg')) browser = 'Microsoft Edge';
+		else if (lower.includes('chrome')) browser = 'Chrome';
+		else if (lower.includes('safari')) browser = 'Safari';
+		else if (lower.includes('opera') || lower.includes('opr')) browser = 'Opera';
+
+		let os = 'Desktop';
+		if (lower.includes('macintosh') || lower.includes('mac os')) os = 'macOS';
+		else if (lower.includes('windows')) os = 'Windows';
+		else if (lower.includes('android')) os = 'Android';
+		else if (lower.includes('iphone') || lower.includes('ipad')) os = 'iOS';
+		else if (lower.includes('linux')) os = 'Linux';
+
+		return {
+			name: `${browser} on ${os}`,
+			isMobile: lower.includes('mobile') || lower.includes('android') || lower.includes('iphone')
+		};
+	}
+
+	function formatDateTime(dateStr?: string): string {
+		if (!dateStr) return 'N/A';
+		try {
+			return new Date(dateStr).toLocaleString(undefined, {
+				month: 'short',
+				day: 'numeric',
+				year: 'numeric',
+				hour: '2-digit',
+				minute: '2-digit'
+			});
+		} catch {
+			return dateStr;
+		}
+	}
+
+	let current_session = $derived(sessions.find((s) => s.is_current));
+	let other_sessions_count = $derived(sessions.filter((s) => !s.is_current).length);
 
 	async function loadVerificationStatus() {
 		if (!profile || profile.type !== 'student' || profile.verified) return;
@@ -461,12 +565,19 @@
 		<!-- Tabs + Content -->
 		<div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
 			<!-- Sidebar nav -->
-			<nav class="flex flex-row gap-2 lg:col-span-3 lg:flex-col">
-				{#each [{ id: 'overview', label: 'Overview', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' }, { id: 'edit-name', label: 'Edit Display Name', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' }, { id: 'edit-email', label: 'Change Email', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' }, { id: 'edit-student-email', label: 'Update Student Email', icon: 'M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z' }] as tab}
+			<nav class="flex flex-row gap-2 lg:col-span-3 lg:flex-col overflow-x-auto pb-2 lg:pb-0">
+				{#each [
+					{ id: 'overview', label: 'Overview', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
+					{ id: 'sessions', label: 'Active Sessions', icon: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
+					{ id: 'edit-name', label: 'Edit Display Name', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' },
+					{ id: 'edit-email', label: 'Change Email', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
+					{ id: 'edit-student-email', label: 'Update Student Email', icon: 'M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z' }
+				] as tab}
 					<button
 						type="button"
 						onclick={() => {
 							active_tab = tab.id as Tab;
+							if (tab.id === 'sessions') loadSessions();
 							if (tab.id !== 'edit-email') resetEmailForm();
 							if (tab.id !== 'edit-student-email') resetStudentEmailForm();
 							if (tab.id === 'edit-name') {
@@ -547,11 +658,104 @@
 									}}
 									class="w-fit text-[11px] font-bold text-orange-400 hover:text-orange-300 underline cursor-pointer mt-0.5"
 								>
-									Request manual verification by ID card upload →
+									Request manual verification by ID card upload &rarr;
 								</button>
 							</div>
 						{/if}
+					</div>
 
+				<!-- ─── SESSIONS TAB ─── -->
+				{:else if active_tab === 'sessions'}
+					<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6">
+						<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#232324] pb-4">
+							<div class="flex flex-col gap-1">
+								<Heading level="2" class="text-lg font-bold text-white">Active Sessions & Devices</Heading>
+								<p class="text-xs text-[#89898b]">
+									Manage signed-in devices and revoke unauthorized access to your account.
+								</p>
+							</div>
+
+							{#if other_sessions_count > 0}
+								<button
+									type="button"
+									onclick={handleRevokeOtherSessions}
+									disabled={revoking_all_others}
+									class="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-950/20 px-3.5 py-2 text-xs font-bold text-red-400 transition-colors hover:bg-red-900/40 hover:text-white cursor-pointer disabled:opacity-50"
+								>
+									<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+									</svg>
+									{revoking_all_others ? 'Revoking...' : 'Log Out Other Devices'}
+								</button>
+							{/if}
+						</div>
+
+						{#if loading_sessions}
+							<div class="flex h-36 flex-col items-center justify-center gap-2">
+								<svg class="h-6 w-6 animate-spin text-orange-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+									<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+									<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+								</svg>
+								<span class="text-xs text-[#89898b]">Loading active sessions...</span>
+							</div>
+						{:else if sessions.length === 0}
+							<div class="rounded-xl border border-[#232324] bg-[#101010] py-6 text-center text-xs text-[#89898b]">
+								No active sessions found.
+							</div>
+						{:else}
+							<div class="flex flex-col gap-3">
+								{#each sessions as session}
+									{@const device = parseUserAgent(session.user_agent)}
+									<div class="flex flex-col gap-3 rounded-xl border border-[#232324] bg-[#101010] p-4 sm:flex-row sm:items-center sm:justify-between">
+										<div class="flex items-start gap-3.5">
+											<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1f1f20] text-orange-400">
+												{#if device.isMobile}
+													<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+														<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+													</svg>
+												{:else}
+													<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+														<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+													</svg>
+												{/if}
+											</div>
+
+											<div class="flex flex-col gap-1">
+												<div class="flex flex-wrap items-center gap-2">
+													<span class="text-sm font-bold text-white">{device.name}</span>
+													{#if session.is_current}
+														<span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+															This Device
+														</span>
+													{/if}
+												</div>
+
+												<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#89898b]">
+													<span class="font-mono">IP: {session.ip_address || '127.0.0.1'}</span>
+													<span>•</span>
+													<span>Last active: {formatDateTime(session.last_active_at)}</span>
+												</div>
+											</div>
+										</div>
+
+										<div class="flex items-center justify-end sm:shrink-0">
+											{#if session.is_current}
+												<span class="text-xs font-semibold text-emerald-500/80">Active now</span>
+											{:else}
+												<button
+													type="button"
+													onclick={() => handleRevokeSession(session.id)}
+													disabled={revoking_id === session.id}
+													class="rounded-lg border border-red-500/20 bg-red-950/20 px-3 py-1.5 text-xs font-bold text-red-400 transition-colors hover:bg-red-900/40 hover:text-white cursor-pointer disabled:opacity-50"
+												>
+													{revoking_id === session.id ? 'Revoking...' : 'Revoke'}
+												</button>
+											{/if}
+										</div>
+									</div>
+								{/each}
+							</div>
+						{/if}
 					</div>
 
 					<!-- ─── EDIT NAME TAB ─── -->
