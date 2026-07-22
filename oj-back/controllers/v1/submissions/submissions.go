@@ -1,10 +1,12 @@
 package submissions
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
@@ -367,6 +369,18 @@ func V1ListSubmissionsController(c *gin.Context) {
 	})
 }
 
+func isJudgeServerRequest(c *gin.Context) bool {
+	secret := os.Getenv("JUDGE_SERVER_SECRET")
+	if secret == "" {
+		return false
+	}
+	headerSecret := c.GetHeader("X-Judge-Server-Secret")
+	if headerSecret == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(headerSecret), []byte(secret)) == 1
+}
+
 // @Summary		Get Submission
 // @Description	Returns a single submission by ID. Public endpoint — no authentication required.
 // @Tags			Submissions
@@ -413,26 +427,29 @@ func V1GetSubmissionController(c *gin.Context) {
 		})
 		return
 	}
+
 	// Fetch the problem to check access rights
 	var problem v1_models.Problem
 	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, submission.ProblemID)
 	if err == nil && problem.Status != v1_models.ProblemStatusPublished {
-		// Access control for draft/pending problems: allowed for submission author, problem setter, or admin
-		var currentUser *v1_models.User
-		if val, exists := c.Get("current_user"); exists {
-			u := val.(v1_models.User)
-			currentUser = &u
-		}
+		// Access control for draft/pending problems: allowed for judge server, submission author, problem setter, or admin
+		isAllowed := isJudgeServerRequest(c)
+		if !isAllowed {
+			var currentUser *v1_models.User
+			if val, exists := c.Get("current_user"); exists {
+				u := val.(v1_models.User)
+				currentUser = &u
+			}
 
-		isAllowed := false
-		if currentUser != nil {
-			if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
-				isAllowed = true
-			} else {
-				var count int
-				_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
-				if count > 0 {
+			if currentUser != nil {
+				if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
 					isAllowed = true
+				} else {
+					var count int
+					_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+					if count > 0 {
+						isAllowed = true
+					}
 				}
 			}
 		}
@@ -501,21 +518,23 @@ func V1GetSubmissionTestcasesController(c *gin.Context) {
 	var problem v1_models.Problem
 	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, submission.ProblemID)
 	if err == nil && problem.Status != v1_models.ProblemStatusPublished {
-		var currentUser *v1_models.User
-		if val, exists := c.Get("current_user"); exists {
-			u := val.(v1_models.User)
-			currentUser = &u
-		}
+		isAllowed := isJudgeServerRequest(c)
+		if !isAllowed {
+			var currentUser *v1_models.User
+			if val, exists := c.Get("current_user"); exists {
+				u := val.(v1_models.User)
+				currentUser = &u
+			}
 
-		isAllowed := false
-		if currentUser != nil {
-			if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
-				isAllowed = true
-			} else {
-				var count int
-				_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
-				if count > 0 {
+			if currentUser != nil {
+				if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
 					isAllowed = true
+				} else {
+					var count int
+					_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+					if count > 0 {
+						isAllowed = true
+					}
 				}
 			}
 		}
