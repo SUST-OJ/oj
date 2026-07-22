@@ -454,22 +454,32 @@
 		}
 	}
 
-	$effect(() => {
-		const triggerRender = statement + inputFormat + outputFormat + note + editorial + title + previewActive + activeTab + scriptsLoaded + exampleInput + exampleOutput;
-		if ((previewActive || activeTab === 'details' || activeTab === 'editorial') && scriptsLoaded) {
-			tick().then(() => {
-				if (previewContainer && typeof window !== 'undefined' && (window as any).katex && (window as any).renderMathInElement) {
-					(window as any).renderMathInElement(previewContainer, {
-						delimiters: [
-							{ left: '$$', right: '$$', display: true },
-							{ left: '$', right: '$', display: false }
-						],
-						throwOnError: false
-					});
-				}
-			});
-		}
-	});
+	function renderMathAction(node: HTMLElement, _watch?: any) {
+		const render = () => {
+			if (typeof window !== 'undefined' && (window as any).katex && (window as any).renderMathInElement) {
+				(window as any).renderMathInElement(node, {
+					delimiters: [
+						{ left: '$$', right: '$$', display: true },
+						{ left: '$', right: '$', display: false }
+					],
+					throwOnError: false
+				});
+			}
+		};
+
+		render();
+
+		const checkInterval = setInterval(render, 300);
+
+		return {
+			update() {
+				render();
+			},
+			destroy() {
+				clearInterval(checkInterval);
+			}
+		};
+	}
 </script>
 
 <svelte:head>
@@ -770,7 +780,7 @@
 							<span class="text-xs font-bold uppercase tracking-wider text-[#89898b]">Realtime Preview</span>
 						</div>
 
-						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]">
+						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]" use:renderMathAction={statement + inputFormat + outputFormat + note + exampleInput + exampleOutput}>
 							<div>
 								<h2 class="text-2xl font-extrabold text-white">{title || 'Problem Title'}</h2>
 								<!-- Meta specs -->
@@ -879,7 +889,7 @@
 							<span class="text-xs font-bold uppercase tracking-wider text-[#89898b]">Editorial Preview</span>
 						</div>
 
-						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]">
+						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]" use:renderMathAction={editorial}>
 							<div>
 								<h2 class="text-2xl font-extrabold text-white">{title || 'Problem Title'} - Editorial</h2>
 							</div>
