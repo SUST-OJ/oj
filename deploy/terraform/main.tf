@@ -13,8 +13,9 @@ data "digitalocean_kubernetes_versions" "latest" {
 resource "digitalocean_kubernetes_cluster" "k8s_cluster" {
   name     = var.cluster_name
   region   = var.region
-  version  = data.digitalocean_kubernetes_versions.latest.latest_version
-  vpc_uuid = digitalocean_vpc.sustoj_vpc.id
+  version              = data.digitalocean_kubernetes_versions.latest.latest_version
+  vpc_uuid             = digitalocean_vpc.sustoj_vpc.id
+  registry_integration = true
 
   node_pool {
     name       = "worker-pool"
