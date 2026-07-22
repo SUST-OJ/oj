@@ -147,13 +147,7 @@
 				}
 			}
 
-			// Fallback text if sample files are empty
-			if (!sample_input) {
-				sample_input = '3\n6\n2 3 6 8 3 4\n5\n2 7 9 10 54 21\n3\n4 65 23';
-			}
-			if (!sample_output) {
-				sample_output = 'YES\nNO\nYES';
-			}
+
 
 			// Fetch submissions
 			await loadSubmissions();
@@ -696,38 +690,26 @@
 							{/if}
 
 							<!-- Sample Testcases / Examples -->
-							{#if problem?.example_input || problem?.example_output}
+							{#if (problem?.example_input || sample_input) || (problem?.example_output || sample_output)}
+								{@const effectiveInput = problem?.example_input || sample_input}
+								{@const effectiveOutput = problem?.example_output || sample_output}
 								<div class="flex flex-col gap-2.5">
 									<h3 class="text-xs font-bold tracking-wider text-[#EE964B] uppercase">Example</h3>
 									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-										<div class="flex flex-col gap-2">
-											<span class="text-xs font-bold text-[#aaaaad]">Input</span>
-											<pre
-												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{problem.example_input ||
-													''}</pre>
-										</div>
-										<div class="flex flex-col gap-2">
-											<span class="text-xs font-bold text-[#aaaaad]">Output</span>
-											<pre
-												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{problem.example_output ||
-													''}</pre>
-										</div>
-									</div>
-								</div>
-							{:else}
-								<div class="flex flex-col gap-2.5">
-									<h3 class="text-xs font-bold tracking-wider text-[#EE964B] uppercase">Example</h3>
-									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-										<div class="flex flex-col gap-2">
-											<span class="text-xs font-bold text-[#aaaaad]">Input</span>
-											<pre
-												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_input}</pre>
-										</div>
-										<div class="flex flex-col gap-2">
-											<span class="text-xs font-bold text-[#aaaaad]">Output</span>
-											<pre
-												class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample_output}</pre>
-										</div>
+										{#if effectiveInput}
+											<div class="flex flex-col gap-2">
+												<span class="text-xs font-bold text-[#aaaaad]">Input</span>
+												<pre
+													class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{effectiveInput}</pre>
+											</div>
+										{/if}
+										{#if effectiveOutput}
+											<div class="flex flex-col gap-2">
+												<span class="text-xs font-bold text-[#aaaaad]">Output</span>
+												<pre
+													class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{effectiveOutput}</pre>
+											</div>
+										{/if}
 									</div>
 								</div>
 							{/if}
