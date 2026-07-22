@@ -25,6 +25,18 @@ resource "digitalocean_kubernetes_cluster" "k8s_cluster" {
   }
 }
 
+# Dedicated Judge Node Pool ($12/mo - 2 vCPU, 2GB RAM)
+resource "digitalocean_kubernetes_cluster_node_pool" "judge_pool" {
+  cluster_id = digitalocean_kubernetes_cluster.k8s_cluster.id
+  name       = "judge-pool"
+  size       = var.judge_node_size
+  node_count = 1
+
+  labels = {
+    role = "judge"
+  }
+}
+
 # Managed PostgreSQL Database
 resource "digitalocean_database_cluster" "postgres" {
   name                 = "sustoj-pg"

@@ -31,9 +31,15 @@ variable "cluster_name" {
 }
 
 variable "node_size" {
-  description = "Size of the worker nodes"
+  description = "Size of the web worker node"
   type        = string
-  default     = "s-2vcpu-4gb" # Sufficient for sandbox compilation and app running
+  default     = "s-1vcpu-2gb" # $12/mo web node
+}
+
+variable "judge_node_size" {
+  description = "Size of the dedicated judge worker node"
+  type        = string
+  default     = "s-2vcpu-2gb" # $12/mo dedicated judge node
 }
 
 variable "node_count" {

@@ -13,6 +13,8 @@ spec:
       labels:
         app: sustoj-judge
     spec:
+      nodeSelector:
+        role: judge
       imagePullSecrets:
       - name: ghcr-secret
       containers:
