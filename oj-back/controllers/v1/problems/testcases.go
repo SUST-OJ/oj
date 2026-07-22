@@ -1491,31 +1491,31 @@ func V1GetPublicSampleTestcasesController(c *gin.Context) {
 		return
 	}
 
+	// Check collaborator or admin status
+	isCollabOrAdmin := false
+	if val, exists := c.Get("current_user"); exists {
+		currentUser := val.(v1_models.User)
+		if currentUser.Type == v1_models.UserTypeAdmin {
+			isCollabOrAdmin = true
+		} else {
+			var count int
+			_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problemID, currentUser.ID)
+			if count > 0 {
+				isCollabOrAdmin = true
+			}
+		}
+	}
+
 	// Check access permissions if draft/pending
 	if problem.Status == v1_models.ProblemStatusDraft || problem.Status == v1_models.ProblemStatusPending {
-		val, exists := c.Get("current_user")
-		if !exists {
-			c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+		if !isCollabOrAdmin {
+			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
 				Success: false,
 				Error: &v1_models.ApiError{
-					Message: "Authentication required to view draft problem samples",
+					Message: "Access denied: You are not a collaborator on this problem",
 				},
 			})
 			return
-		}
-		currentUser := val.(v1_models.User)
-		if currentUser.Type != v1_models.UserTypeAdmin {
-			var count int
-			err = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problemID, currentUser.ID)
-			if err != nil || count == 0 {
-				c.JSON(http.StatusForbidden, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "Access denied: You are not a collaborator on this problem",
-					},
-				})
-				return
-			}
 		}
 	}
 
@@ -1561,10 +1561,15 @@ func V1GetPublicSampleTestcasesController(c *gin.Context) {
 			}
 		}
 
+		var labelPtr *string
+		if isCollabOrAdmin {
+			labelPtr = tc.Label
+		}
+
 		sampleResponses = append(sampleResponses, PublicSampleTestcaseResponse{
 			ID:     tc.ID,
 			Serial: tc.Serial,
-			Label:  tc.Label,
+			Label:  labelPtr,
 			Input:  inputContent,
 			Output: outputContent,
 		})
