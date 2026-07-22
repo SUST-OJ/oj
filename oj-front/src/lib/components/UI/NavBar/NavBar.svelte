@@ -44,15 +44,13 @@
 		<div class="flex items-center gap-6">
 			<a href="/"><img class="w-16 cursor-pointer" src={LogoFull} alt="Logo" /></a>
 			<div class="flex gap-6">
-				<Anchor href="/" text="Contests" variant={AnchorVariant.ORANGE} />
 				<Anchor href="/problems" text="Problems" variant={AnchorVariant.ORANGE} />
+				<Anchor href="/submissions" text="Submissions" variant={AnchorVariant.ORANGE} />
 			</div>
 		</div>
 
 		<!-- Right: search + user -->
 		<div class="flex items-center gap-4">
-			<TextInput name="search_query" placeholder="Search in SUST OJ" />
-
 			{#if authState.user}
 				<!-- Profile avatar dropdown -->
 				<div id="profile-menu-root" class="relative">
@@ -103,7 +101,7 @@
 							class="absolute top-full right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#333334] bg-[#1b1b1c] shadow-2xl shadow-black/40"
 						>
 							<!-- User info header -->
-							<div class="border-b border-[#2a2a2b] px-4 py-3">
+							<a href="/profile" onclick={() => (menu_open = false)} class="block border-b border-[#2a2a2b] px-4 py-3 hover:bg-[#232324] transition-colors cursor-pointer">
 								<div class="flex items-center gap-2.5">
 									<div
 										class="from-primary to-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-[12px] font-bold text-black"
@@ -119,31 +117,13 @@
 										</span>
 									</div>
 								</div>
-							</div>
+							</a>
 
 							<!-- Menu items -->
 							<div class="p-1.5">
-								{#if authState.user && authState.user.type === 'admin'}
-									<a
-										href="/admin"
-										onclick={() => (menu_open = false)}
-										class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-orange-400 transition-colors hover:bg-[#232324] hover:text-orange-300 font-semibold"
-									>
-										<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-											<path
-												stroke-linecap="round"
-												stroke-linejoin="round"
-												stroke-width="2"
-												d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
-											></path>
-										</svg>
-										Admin Dashboard
-									</a>
-								{/if}
-
 								{#if authState.user && (authState.user.type === 'admin' || authState.user.type === 'problem_setter')}
 									<a
-										href="/setter"
+										href="/dashboard"
 										onclick={() => (menu_open = false)}
 										class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-orange-400 transition-colors hover:bg-[#232324] hover:text-orange-300 font-semibold"
 									>
@@ -155,12 +135,13 @@
 												d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
 											></path>
 										</svg>
-										Setter Dashboard
+										Dashboard
 									</a>
 								{/if}
 
+
 								<a
-									href="/profile"
+									href="/settings"
 									onclick={() => (menu_open = false)}
 									class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-[#aaaaad] transition-colors hover:bg-[#232324] hover:text-white"
 								>
@@ -169,25 +150,16 @@
 											stroke-linecap="round"
 											stroke-linejoin="round"
 											stroke-width="2"
-											d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+											d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
 										></path>
-									</svg>
-									View Profile
-								</a>
-								<a
-									href="/profile"
-									onclick={() => (menu_open = false)}
-									class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-[#aaaaad] transition-colors hover:bg-[#232324] hover:text-white"
-								>
-									<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path
 											stroke-linecap="round"
 											stroke-linejoin="round"
 											stroke-width="2"
-											d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+											d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
 										></path>
 									</svg>
-									Edit Profile
+									Settings
 								</a>
 
 								<div class="my-1.5 border-t border-[#2a2a2b]"></div>

@@ -206,6 +206,18 @@ func (s *SMTPEmailService) SendEmailChangeOTP(to string, otp string) error {
 	return s.sendEmail(to, subject, htmlBody)
 }
 
+// SendAdminUserCreatedEmail sends an email with the auto-generated password to a user created by an admin.
+func (s *SMTPEmailService) SendAdminUserCreatedEmail(to string, password string) error {
+	title := "Account Created"
+	subtitle := "An administrator has created an account for you on SUST Online Judge."
+	instructionText := "Your temporary password is below. Please log in and change it immediately in your account settings."
+
+	htmlBody := buildBaseTemplate(title, subtitle, password, instructionText)
+	subject := "Your SUST OJ Account Has Been Created"
+
+	return s.sendEmail(to, subject, htmlBody)
+}
+
 // buildBaseTemplate constructs a beautiful, responsive dark-themed HTML layout.
 func buildBaseTemplate(title, subtitle, otp, instructionText string) string {
 	return `<!DOCTYPE html>

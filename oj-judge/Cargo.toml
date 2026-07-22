@@ -17,6 +17,7 @@ tempfile = "3.9.0"
 anyhow = "1.0.79"
 tokio-util = { version = "0.7.10", features = ["codec"] }
 nix = { version = "0.31.1", features = ["mount", "fs"] }
+regex = "1.10"
 
 # Tracing & OpenTelemetry
 tracing = "0.1"

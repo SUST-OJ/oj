@@ -181,6 +181,16 @@ async fn main() -> Result<()> {
         tokio::spawn(async move {
             if let Err(e) = process_submission(&config_clone, &backend_clone, task.problem_id, task.submission_id).await {
                 error!("Error processing submission {}: {:?}", task.submission_id, e);
+                // Report system error to backend
+                let _ = backend_clone.set_final_status(
+                    task.submission_id,
+                    SetFinalStatusRequest {
+                        verdict: "SE".to_string(),
+                        status: format!("System Error: {:?}", e),
+                        time_spent: 0,
+                        average_memory_usage: 0,
+                    }
+                ).await;
             }
 
             if let Err(e) = delivery.ack(BasicAckOptions::default()).await {
@@ -207,7 +217,7 @@ async fn process_submission(
 
     // 2. Load container config for this language
     info!("Loading container configuration for language: {}...", sub_data.language);
-    let container_cfg = match config.load_container_config(&sub_data.language) {
+    let mut container_cfg = match config.load_container_config(&sub_data.language) {
         Ok(cfg) => cfg,
         Err(e) => {
             error!("Failed to load container config: {:?}", e);
@@ -225,6 +235,24 @@ async fn process_submission(
             return Ok(());
         }
     };
+
+    if sub_data.language == "java" {
+        // Strip string literals and comments to avoid false positives
+        let re_strings = regex::Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap();
+        let re_multiline = regex::Regex::new(r"(?s)/\*.*?\*/").unwrap();
+        let re_singleline = regex::Regex::new(r"//.*").unwrap();
+        
+        let code = re_strings.replace_all(&sub_data.source_code, "");
+        let code = re_multiline.replace_all(&code, "");
+        let code = re_singleline.replace_all(&code, "");
+
+        let re_class = regex::Regex::new(r"\bclass\s+Main\b").unwrap();
+        if re_class.is_match(&code) {
+            container_cfg.source_file = "Main.java".to_string();
+            container_cfg.compile_cmd = vec!["/usr/bin/javac".to_string(), "/app/Main.java".to_string()];
+            container_cfg.run_cmd = vec!["/usr/bin/java".to_string(), "-cp".to_string(), "/app".to_string(), "Main".to_string()];
+        }
+    }
 
     // 3. Fetch problem limits
     info!("Fetching problem limits...");

@@ -11,6 +11,7 @@ type EmailService interface {
 	SendPasswordResetOTP(to string, otp string) error
 	SendStudentVerificationOTP(to string, otp string) error
 	SendEmailChangeOTP(to string, otp string) error
+	SendAdminUserCreatedEmail(to string, password string) error
 }
 
 // CurrentEmailService is the globally configured email service.
@@ -80,6 +81,15 @@ func (s *ConsoleEmailService) SendEmailChangeOTP(to string, otp string) error {
 	slog.Info("📧 [EMAIL MOCK] Sending Email Change Verification OTP", "to", to, "otp", otp)
 	s.mu.Lock()
 	s.lastOTPs[to+":email_change"] = otp
+	s.mu.Unlock()
+	return nil
+}
+
+// SendAdminUserCreatedEmail logs the admin user creation password to standard output.
+func (s *ConsoleEmailService) SendAdminUserCreatedEmail(to string, password string) error {
+	slog.Info("📧 [EMAIL MOCK] Sending Admin User Created Email", "to", to, "password", password)
+	s.mu.Lock()
+	s.lastOTPs[to+":admin_created"] = password
 	s.mu.Unlock()
 	return nil
 }

@@ -130,7 +130,7 @@ func V1SubmitManualVerificationController(c *gin.Context) {
 	checkQuery := `
 		SELECT id, user_id, student_id, id_card_photo_url, status, created_at, updated_at
 		FROM "sustoj"."ManualVerifications"
-		WHERE user_id = $1
+		WHERE user_id = $1 AND status IN ('pending', 'approved')
 		ORDER BY created_at DESC
 		LIMIT 1
 	`

@@ -16,7 +16,7 @@
 			<div class="flex flex-col gap-2.5">
 				<Heading level="5">Quick Links</Heading>
 				<Anchor href="/" text="Home" variant={AnchorVariant.GRAY} />
-				<Anchor href="/draft" text="Create Problem" variant={AnchorVariant.GRAY} />
+				<Anchor href="/dashboard/edit-problem" text="Create Problem" variant={AnchorVariant.GRAY} />
 				<Anchor
 					href="https://github.com/sust-oj"
 					target="_blank"

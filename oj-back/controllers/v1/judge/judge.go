@@ -318,15 +318,25 @@ func V1JudgeSubmitTestcaseResultController(c *gin.Context) {
 		_ = tx.Rollback()
 	}()
 
-	// 1. Insert record into SubmissionTestcase
-	recordID := uuid.New()
-	insertQuery := `
-		INSERT INTO "sustoj"."SubmissionTestcase" (id, submission_id, testcase_id, verdict, checker_output, time_spent, memory_usage, serial)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	// 1. Update or Insert record into SubmissionTestcase
+	updateTCQuery := `
+		UPDATE "sustoj"."SubmissionTestcase"
+		SET verdict = $1, checker_output = $2, time_spent = $3, memory_usage = $4
+		WHERE submission_id = $5 AND testcase_id = $6
 	`
-	_, err = tx.Exec(insertQuery, recordID, submissionID, req.TestcaseID, req.Verdict, req.CheckerOutput, req.TimeSpent, req.MemoryUsage, req.Serial)
+	res, err := tx.Exec(updateTCQuery, req.Verdict, req.CheckerOutput, req.TimeSpent, req.MemoryUsage, submissionID, req.TestcaseID)
+	if err == nil {
+		rowsAffected, _ := res.RowsAffected()
+		if rowsAffected == 0 {
+			insertQuery := `
+				INSERT INTO "sustoj"."SubmissionTestcase" (id, submission_id, testcase_id, verdict, checker_output, time_spent, memory_usage, serial)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			`
+			_, err = tx.Exec(insertQuery, uuid.New(), submissionID, req.TestcaseID, req.Verdict, req.CheckerOutput, req.TimeSpent, req.MemoryUsage, req.Serial)
+		}
+	}
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "failed to insert submission testcase run result", "error", err, "submissionID", submissionID, "testcaseID", req.TestcaseID)
+		slog.ErrorContext(c.Request.Context(), "failed to upsert submission testcase run result", "error", err, "submissionID", submissionID, "testcaseID", req.TestcaseID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{

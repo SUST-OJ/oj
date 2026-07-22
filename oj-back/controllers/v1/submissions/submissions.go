@@ -38,7 +38,7 @@ type SubmissionListResponse struct {
 	Total int                    `json:"total"`
 	Page  int                    `json:"page"`
 	Limit int                    `json:"limit"`
-	Items []v1_models.Submission `json:"items"`
+	Items []v1_models.SubmissionWithDetails `json:"items"`
 }
 
 // @Summary		Create Submission
@@ -116,15 +116,34 @@ func V1CreateSubmissionController(c *gin.Context) {
 		return
 	}
 
-	// Students may only submit to published problems
-	isPrivileged := user.Type == v1_models.UserTypeAdmin || user.Type == v1_models.UserTypeProblemSetter
-	if !isPrivileged && problem.Status != v1_models.ProblemStatusPublished {
+	// Check if user is an admin or a collaborator on the problem
+	isCollabOrAdmin := user.Type == v1_models.UserTypeAdmin
+	if !isCollabOrAdmin {
+		var count int
+		err = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, req.ProblemID, user.ID)
+		if err == nil && count > 0 {
+			isCollabOrAdmin = true
+		}
+	}
+
+	// Non-collaborators may only submit to published problems
+	if !isCollabOrAdmin && problem.Status != v1_models.ProblemStatusPublished {
 		c.JSON(http.StatusForbidden, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "This problem is not open for submissions yet"},
 		})
 		return
 	}
+
+	// Students must be verified to submit
+	if !isCollabOrAdmin && !user.Verified {
+		c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "Please verify your account to submit solutions"},
+		})
+		return
+	}
+
 
 	// Insert submission
 	submission := v1_models.Submission{
@@ -137,7 +156,20 @@ func V1CreateSubmissionController(c *gin.Context) {
 		CreatedAt:  time.Now(),
 	}
 
-	_, err = db.Exec(
+	tx, err := db.Beginx()
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to begin transaction", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	_, err = tx.Exec(
 		`INSERT INTO "sustoj"."Submissions" (id, problem_id, source_code, language, verdict, author_id, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		submission.ID, submission.ProblemID, submission.SourceCode,
@@ -145,6 +177,29 @@ func V1CreateSubmissionController(c *gin.Context) {
 	)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert submission", "error", err, "userID", user.ID, "problemID", req.ProblemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	var testcases []v1_models.Testcase
+	err = tx.Select(&testcases, `SELECT id, serial FROM "sustoj"."Testcases" WHERE problem_id = $1 ORDER BY serial ASC`, req.ProblemID)
+	if err == nil {
+		for _, tc := range testcases {
+			_, err = tx.Exec(`INSERT INTO "sustoj"."SubmissionTestcase" (id, submission_id, testcase_id, verdict, checker_output, time_spent, memory_usage, serial) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				uuid.New(), submission.ID, tc.ID, v1_models.VerdictPending, "", 0, 0, tc.Serial)
+			if err != nil {
+				slog.ErrorContext(c.Request.Context(), "failed to insert pending testcase", "error", err, "testcaseID", tc.ID)
+			}
+		}
+	} else {
+		slog.ErrorContext(c.Request.Context(), "failed to fetch testcases for prepopulation", "error", err, "problemID", req.ProblemID)
+	}
+
+	if err := tx.Commit(); err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to commit submission transaction", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error:   &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
@@ -168,7 +223,9 @@ func V1CreateSubmissionController(c *gin.Context) {
 // @Tags			Submissions
 // @Produce		json
 // @Param			problem_id	query		string	false	"Filter by Problem ID (UUID)"
-// @Param			author_id	query		string	false	"Filter by Author ID (UUID) — admin/setter only"
+// @Param			author		query		string	false	"Filter by Author Username"
+// @Param			language	query		string	false	"Filter by Language"
+// @Param			verdict		query		string	false	"Filter by Verdict"
 // @Param			page		query		int		false	"Page number (default: 1)"
 // @Param			limit		query		int		false	"Items per page (default: 20, max: 100)"
 // @Success		200			{object}	v1_models.StatusResponse{data=SubmissionListResponse}
@@ -176,11 +233,9 @@ func V1CreateSubmissionController(c *gin.Context) {
 // @Failure		500			{object}	v1_models.StatusResponse
 // @Router			/v1/submissions [get]
 func V1ListSubmissionsController(c *gin.Context) {
-	// Auth is optional — used only to unlock privileged author_id filter
-	var isPrivileged bool
-	if val, exists := c.Get("current_user"); exists {
-		user := val.(v1_models.User)
-		isPrivileged = user.Type == v1_models.UserTypeAdmin || user.Type == v1_models.UserTypeProblemSetter
+	// Auth is optional
+	if _, exists := c.Get("current_user"); exists {
+		// Just a placeholder to show auth is optional
 	}
 
 	// Pagination params
@@ -199,24 +254,28 @@ func V1ListSubmissionsController(c *gin.Context) {
 	args := []interface{}{}
 	argIdx := 1
 
-	// Author filter — only available to privileged users
-	if isPrivileged {
-		if authorIDStr := c.Query("author_id"); authorIDStr != "" {
-			authorID, err := uuid.Parse(authorIDStr)
-			if err != nil {
-				c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
-					Success: false,
-					Error:   &v1_models.ApiError{Message: "Invalid author_id: must be a valid UUID"},
-				})
-				return
-			}
-			whereClauses = append(whereClauses, "author_id = $"+strconv.Itoa(argIdx))
-			args = append(args, authorID)
-			argIdx++
-		}
+	// Author Username filter (Public)
+	if authorStr := c.Query("author"); authorStr != "" {
+		whereClauses = append(whereClauses, "u.username = $"+strconv.Itoa(argIdx))
+		args = append(args, authorStr)
+		argIdx++
 	}
 
-	// Problem filter (any role)
+	// Language filter (Public)
+	if langStr := c.Query("language"); langStr != "" {
+		whereClauses = append(whereClauses, "s.language = $"+strconv.Itoa(argIdx))
+		args = append(args, langStr)
+		argIdx++
+	}
+
+	// Verdict filter (Public)
+	if verdictStr := c.Query("verdict"); verdictStr != "" {
+		whereClauses = append(whereClauses, "s.verdict = $"+strconv.Itoa(argIdx))
+		args = append(args, verdictStr)
+		argIdx++
+	}
+
+	// Problem filter (Public)
 	if problemIDStr := c.Query("problem_id"); problemIDStr != "" {
 		problemID, err := uuid.Parse(problemIDStr)
 		if err != nil {
@@ -226,9 +285,26 @@ func V1ListSubmissionsController(c *gin.Context) {
 			})
 			return
 		}
-		whereClauses = append(whereClauses, "problem_id = $"+strconv.Itoa(argIdx))
+		whereClauses = append(whereClauses, "s.problem_id = $"+strconv.Itoa(argIdx))
 		args = append(args, problemID)
 		argIdx++
+	}
+
+	// Access Control: Filter submissions by problem status and user role
+	var currentUser *v1_models.User
+	if val, exists := c.Get("current_user"); exists {
+		u := val.(v1_models.User)
+		currentUser = &u
+	}
+
+	if currentUser != nil && currentUser.Type == v1_models.UserTypeAdmin {
+		// Admins can see all submissions for all problems
+	} else if currentUser != nil {
+		whereClauses = append(whereClauses, "(p.status = 'published' OR EXISTS(SELECT 1 FROM \"sustoj\".\"ProblemSetters\" ps WHERE ps.problem_id = p.id AND ps.user_id = $"+strconv.Itoa(argIdx)+"))")
+		args = append(args, currentUser.ID)
+		argIdx++
+	} else {
+		whereClauses = append(whereClauses, "p.status = 'published'")
 	}
 
 	whereSQL := ""
@@ -244,9 +320,14 @@ func V1ListSubmissionsController(c *gin.Context) {
 
 	db := database.GetDB()
 
+	// Note: We need a JOIN for Author Username and Problem Title.
+	joinSQL := ` FROM "sustoj"."Submissions" s
+	             LEFT JOIN "sustoj"."Users" u ON s.author_id = u.id
+	             LEFT JOIN "sustoj"."Problems" p ON s.problem_id = p.id `
+	
 	// Total count
 	var total int
-	countQuery := `SELECT COUNT(*) FROM "sustoj"."Submissions" ` + whereSQL
+	countQuery := `SELECT COUNT(*) ` + joinSQL + whereSQL
 	if err := db.QueryRowx(countQuery, args...).Scan(&total); err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to count submissions", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -258,12 +339,14 @@ func V1ListSubmissionsController(c *gin.Context) {
 
 	// Paginated rows — append limit/offset args
 	listArgs := append(args, limit, offset)
-	listQuery := `SELECT id, problem_id, source_code, language, verdict, status, time_spent, average_memory_usage, created_at, author_id
-	              FROM "sustoj"."Submissions" ` + whereSQL +
-		` ORDER BY created_at DESC
+	listQuery := `SELECT s.id, s.problem_id, s.source_code, s.language, s.verdict, s.status, s.time_spent, s.average_memory_usage, s.created_at, s.author_id,
+	                     COALESCE(u.username, 'Unknown') AS author_username,
+	                     COALESCE(p.title, 'Unknown Problem') AS problem_title
+	              ` + joinSQL + whereSQL +
+		` ORDER BY s.created_at DESC
 	              LIMIT $` + strconv.Itoa(argIdx) + ` OFFSET $` + strconv.Itoa(argIdx+1)
 
-	items := []v1_models.Submission{}
+	items := []v1_models.SubmissionWithDetails{}
 	if err := db.Select(&items, listQuery, listArgs...); err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to list submissions", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -330,7 +413,38 @@ func V1GetSubmissionController(c *gin.Context) {
 		})
 		return
 	}
+	// Fetch the problem to check access rights
+	var problem v1_models.Problem
+	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, submission.ProblemID)
+	if err == nil && problem.Status != v1_models.ProblemStatusPublished {
+		// Access control for draft/pending problems
+		var currentUser *v1_models.User
+		if val, exists := c.Get("current_user"); exists {
+			u := val.(v1_models.User)
+			currentUser = &u
+		}
 
+		isCollabOrAdmin := false
+		if currentUser != nil {
+			if currentUser.Type == v1_models.UserTypeAdmin {
+				isCollabOrAdmin = true
+			} else {
+				var count int
+				db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+				if count > 0 {
+					isCollabOrAdmin = true
+				}
+			}
+		}
+
+		if !isCollabOrAdmin {
+			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+				Success: false,
+				Error:   &v1_models.ApiError{Message: "Access denied: This problem is not public"},
+			})
+			return
+		}
+	}
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
 		Success: true,
 		Data:    submission,
@@ -361,9 +475,19 @@ func V1GetSubmissionTestcasesController(c *gin.Context) {
 
 	db := database.GetDB()
 
-	// Verify submission exists
-	var exists bool
-	if err := db.QueryRowx(`SELECT EXISTS(SELECT 1 FROM "sustoj"."Submissions" WHERE id = $1)`, submissionID).Scan(&exists); err != nil {
+	// Verify submission exists and fetch problem ID
+	var submission struct {
+		ProblemID uuid.UUID `db:"problem_id"`
+	}
+	err = db.Get(&submission, `SELECT problem_id FROM "sustoj"."Submissions" WHERE id = $1`, submissionID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error:   &v1_models.ApiError{Message: "Submission not found"},
+			})
+			return
+		}
 		slog.ErrorContext(c.Request.Context(), "failed to check submission existence", "error", err, "submissionID", submissionID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
@@ -371,12 +495,37 @@ func V1GetSubmissionTestcasesController(c *gin.Context) {
 		})
 		return
 	}
-	if !exists {
-		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
-			Success: false,
-			Error:   &v1_models.ApiError{Message: "Submission not found"},
-		})
-		return
+
+	// Access control for draft/pending problems
+	var problem v1_models.Problem
+	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, submission.ProblemID)
+	if err == nil && problem.Status != v1_models.ProblemStatusPublished {
+		var currentUser *v1_models.User
+		if val, exists := c.Get("current_user"); exists {
+			u := val.(v1_models.User)
+			currentUser = &u
+		}
+
+		isCollabOrAdmin := false
+		if currentUser != nil {
+			if currentUser.Type == v1_models.UserTypeAdmin {
+				isCollabOrAdmin = true
+			} else {
+				var count int
+				db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+				if count > 0 {
+					isCollabOrAdmin = true
+				}
+			}
+		}
+
+		if !isCollabOrAdmin {
+			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+				Success: false,
+				Error:   &v1_models.ApiError{Message: "Access denied: This problem is not public"},
+			})
+			return
+		}
 	}
 
 	var testcases []v1_models.SubmissionTestcase

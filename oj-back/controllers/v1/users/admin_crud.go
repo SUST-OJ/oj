@@ -1,10 +1,12 @@
 package users
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,7 +25,6 @@ import (
 type AdminCreateUserRequest struct {
 	Username string             `json:"username" binding:"required,min=3,max=20"`
 	Email    string             `json:"email" binding:"required,email"`
-	Password string             `json:"password" binding:"required,min=6"`
 	FullName string             `json:"full_name" binding:"required,min=2,max=100"`
 	Type     v1_models.UserType `json:"type" binding:"required,oneof=student admin problem_setter"`
 	Verified *bool              `json:"verified"`
@@ -77,7 +78,7 @@ func V1ListUsersController(c *gin.Context) {
 	offset := (page - 1) * limit
 	db := database.GetDB()
 
-	var conditions []string
+	var conditions []string = []string{"id != 'de1e7ed0-0000-0000-0000-000000000000'"}
 	var args []interface{}
 	argCount := 1
 
@@ -209,14 +210,26 @@ func V1GetUserByIDController(c *gin.Context) {
 	})
 }
 
-// @Summary		Create User
-// @Description	Allows admins to create any user role.
-// @Tags			Admin Users
+func generateRandomPassword(length int) (string, error) {
+	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*"
+	b := make([]byte, length)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(charset))))
+		if err != nil {
+			return "", err
+		}
+		b[i] = charset[n.Int64()]
+	}
+	return string(b), nil
+}
+
+// @Summary		Create a new user
+// @Description	Creates a new user (admin only).
+// @Tags			users
 // @Accept			json
 // @Produce		json
-// @Security		BearerAuth
-// @Param			request	body		AdminCreateUserRequest	true	"New user details"
-// @Success		201		{object}	v1_models.StatusResponse{data=UserProfileResponse}
+// @Param			request	body		AdminCreateUserRequest	true	"Create User Payload"
+// @Success		201		{object}	v1_models.StatusResponse{data=users.UserProfileResponse}
 // @Failure		400		{object}	v1_models.StatusResponse
 // @Failure		409		{object}	v1_models.StatusResponse
 // @Failure		500		{object}	v1_models.StatusResponse
@@ -285,8 +298,21 @@ func V1CreateUserController(c *gin.Context) {
 		return
 	}
 
+	// Generate random password
+	generatedPassword, err := generateRandomPassword(12)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to generate random password", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
 	// Hash password using Argon2id
-	hashedPassword, err := services.HashPassword(req.Password)
+	hashedPassword, err := services.HashPassword(generatedPassword)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to hash password with Argon2id for admin create", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -368,6 +394,14 @@ func V1CreateUserController(c *gin.Context) {
 		return
 	}
 
+	// Send email with generated password asynchronously
+	go func(email, password string) {
+		err := services.CurrentEmailService.SendAdminUserCreatedEmail(email, password)
+		if err != nil {
+			slog.Error("failed to send admin user created email", "error", err, "email", email)
+		}
+	}(req.Email, generatedPassword)
+
 	c.JSON(http.StatusCreated, v1_models.StatusResponse{
 		Success: true,
 		Data:    toUserProfileResponse(createdUser),
@@ -439,10 +473,19 @@ func V1UpdateUserController(c *gin.Context) {
 		_ = tx.Rollback()
 	}()
 
-	// Check if user exists
-	var count int
-	err = tx.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
+	// Check if user exists and their current type
+	var currentUserType string
+	err = tx.Get(&currentUserType, `SELECT type FROM "sustoj"."Users" WHERE id = $1`, userID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "User not found",
+				},
+			})
+			return
+		}
 		slog.ErrorContext(c.Request.Context(), "failed to check user existence in transaction", "error", err)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
@@ -452,14 +495,30 @@ func V1UpdateUserController(c *gin.Context) {
 		})
 		return
 	}
-	if count == 0 {
-		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "User not found",
-			},
-		})
-		return
+
+	// Prevent demoting the last admin
+	if currentUserType == string(v1_models.UserTypeAdmin) && req.Type != v1_models.UserTypeAdmin {
+		var adminCount int
+		err = tx.Get(&adminCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE type = 'admin' AND id != $1`, userID)
+		if err != nil {
+			slog.ErrorContext(c.Request.Context(), "failed to count admins for demotion check", "error", err)
+			c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "An unexpected error occurred. Please try again.",
+				},
+			})
+			return
+		}
+		if adminCount == 0 {
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Cannot demote the only remaining admin in the system.",
+				},
+			})
+			return
+		}
 	}
 
 	// Check if new email is already taken by another user
@@ -588,17 +647,41 @@ func V1DeleteUserController(c *gin.Context) {
 
 	db := database.GetDB()
 
-	// Check if user exists
-	var count int
-	_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE id = $1`, userID)
-	if count == 0 {
-		c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+	// Check if user exists and get their type
+	var currentUserType string
+	err = db.Get(&currentUserType, `SELECT type FROM "sustoj"."Users" WHERE id = $1`, userID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "User not found",
+				},
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
-				Message: "User not found",
+				Message: "An unexpected error occurred. Please try again.",
 			},
 		})
 		return
+	}
+
+	// Prevent deleting the last admin
+	if currentUserType == string(v1_models.UserTypeAdmin) {
+		var adminCount int
+		err = db.Get(&adminCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE type = 'admin' AND id != $1`, userID)
+		if err == nil && adminCount == 0 {
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Cannot delete the only remaining admin in the system.",
+				},
+			})
+			return
+		}
 	}
 
 	// Revoke sessions first

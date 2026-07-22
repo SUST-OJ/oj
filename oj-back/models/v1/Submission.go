@@ -45,3 +45,10 @@ type Submission struct {
 	CreatedAt          time.Time    `db:"created_at" json:"created_at"`
 	AuthorID           uuid.UUID    `db:"author_id" json:"author_id"`
 }
+
+// SubmissionWithDetails includes joined user and problem details.
+type SubmissionWithDetails struct {
+	Submission
+	AuthorUsername string `db:"author_username" json:"author_username"`
+	ProblemTitle   string `db:"problem_title" json:"problem_title"`
+}

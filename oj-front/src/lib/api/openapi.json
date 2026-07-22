@@ -511,6 +511,192 @@
                 }
             }
         },
+        "/v1/judge/problems/{id}": {
+            "get": {
+                "description": "Returns a problem's execution limits (time and memory). Restricted strictly to authorized judge servers.",
+                "tags": [
+                    "Judge"
+                ],
+                "summary": "Get Problem Limits (Judge Only)",
+                "parameters": [
+                    {
+                        "description": "Judge Server Secret Key",
+                        "name": "X-Judge-Server-Secret",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Problem ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "$ref": "#/components/schemas/judge.JudgeProblemLimitsResponse"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/judge/problems/{id}/checker": {
+            "get": {
+                "description": "Returns the custom checker details for a problem. Restricted strictly to authorized judge servers.",
+                "tags": [
+                    "Judge"
+                ],
+                "summary": "Get Problem Checker (Judge Only)",
+                "parameters": [
+                    {
+                        "description": "Judge Server Secret Key",
+                        "name": "X-Judge-Server-Secret",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Problem ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "$ref": "#/components/schemas/judge.JudgeCheckerResponse"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/judge/problems/{id}/testcases": {
             "get": {
                 "description": "Returns testcase metadata for a specific problem. Restricted strictly to authorized judge servers.",
@@ -2530,8 +2716,24 @@
                         }
                     },
                     {
-                        "description": "Filter by Author ID (UUID) — admin/setter only",
-                        "name": "author_id",
+                        "description": "Filter by Author Username",
+                        "name": "author",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by Language",
+                        "name": "language",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by Verdict",
+                        "name": "verdict",
                         "in": "query",
                         "schema": {
                             "type": "string"
@@ -2932,16 +3134,11 @@
                 }
             },
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Allows admins to create any user role.",
+                "description": "Creates a new user (admin only).",
                 "tags": [
-                    "Admin Users"
+                    "users"
                 ],
-                "summary": "Create User",
+                "summary": "Create a new user",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -2950,7 +3147,7 @@
                             }
                         }
                     },
-                    "description": "New user details",
+                    "description": "Create User Payload",
                     "required": true
                 },
                 "responses": {
@@ -3487,6 +3684,126 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/profile/{username}": {
+            "get": {
+                "description": "Get public profile of a user by their username",
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Get Public Profile",
+                "parameters": [
+                    {
+                        "description": "Username",
+                        "name": "username",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "$ref": "#/components/schemas/users.GetPublicProfileResponse"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/search": {
+            "get": {
+                "description": "Searches for users by username (public). Returns up to 10 users.",
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Search Public Users",
+                "parameters": [
+                    {
+                        "description": "Search query matching username",
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/users.PublicUserSearchResponse"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -4066,6 +4383,42 @@
                     }
                 }
             },
+            "judge.JudgeCheckerResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_default": {
+                        "type": "boolean"
+                    },
+                    "language": {
+                        "$ref": "#/components/schemas/v1_models.ProgLanguage"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "source_code": {
+                        "type": "string"
+                    }
+                }
+            },
+            "judge.JudgeProblemLimitsResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "memory_limit": {
+                        "description": "in MB",
+                        "type": "number"
+                    },
+                    "time_limit": {
+                        "description": "in seconds",
+                        "type": "number"
+                    }
+                }
+            },
             "judge.JudgeTestcaseResponse": {
                 "type": "object",
                 "properties": {
@@ -4413,7 +4766,7 @@
                     "items": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/v1_models.Submission"
+                            "$ref": "#/components/schemas/v1_models.SubmissionWithDetails"
                         }
                     },
                     "limit": {
@@ -4432,7 +4785,6 @@
                 "required": [
                     "email",
                     "full_name",
-                    "password",
                     "type",
                     "username"
                 ],
@@ -4444,10 +4796,6 @@
                         "type": "string",
                         "maxLength": 100,
                         "minLength": 2
-                    },
-                    "password": {
-                        "type": "string",
-                        "minLength": 6
                     },
                     "type": {
                         "enum": [
@@ -4538,6 +4886,23 @@
                     }
                 }
             },
+            "users.GetPublicProfileResponse": {
+                "type": "object",
+                "properties": {
+                    "profile": {
+                        "$ref": "#/components/schemas/users.PublicProfileResponse"
+                    },
+                    "solved_problems": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/users.SolvedProblem"
+                        }
+                    },
+                    "stats": {
+                        "$ref": "#/components/schemas/users.UserStats"
+                    }
+                }
+            },
             "users.PendingVerificationResponse": {
                 "type": "object",
                 "properties": {
@@ -4573,6 +4938,37 @@
                     }
                 }
             },
+            "users.PublicProfileResponse": {
+                "type": "object",
+                "properties": {
+                    "full_name": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "joined_at": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "$ref": "#/components/schemas/v1_models.UserType"
+                    },
+                    "username": {
+                        "type": "string"
+                    }
+                }
+            },
+            "users.PublicUserSearchResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "username": {
+                        "type": "string"
+                    }
+                }
+            },
             "users.RequestEmailChangeOTPRequest": {
                 "type": "object",
                 "required": [
@@ -4600,6 +4996,17 @@
                             "approved",
                             "rejected"
                         ]
+                    }
+                }
+            },
+            "users.SolvedProblem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
                     }
                 }
             },
@@ -4665,6 +5072,17 @@
                     },
                     "verified": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "users.UserStats": {
+                "type": "object",
+                "properties": {
+                    "accepted_submissions": {
+                        "type": "integer"
+                    },
+                    "total_submissions": {
+                        "type": "integer"
                     }
                 }
             },
@@ -4964,6 +5382,47 @@
                         "type": "string"
                     },
                     "testcase_id": {
+                        "type": "string"
+                    },
+                    "time_spent": {
+                        "type": "integer"
+                    },
+                    "verdict": {
+                        "$ref": "#/components/schemas/v1_models.VerdictType"
+                    }
+                }
+            },
+            "v1_models.SubmissionWithDetails": {
+                "type": "object",
+                "properties": {
+                    "author_id": {
+                        "type": "string"
+                    },
+                    "author_username": {
+                        "type": "string"
+                    },
+                    "average_memory_usage": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "$ref": "#/components/schemas/v1_models.ProgLanguage"
+                    },
+                    "problem_id": {
+                        "type": "string"
+                    },
+                    "problem_title": {
+                        "type": "string"
+                    },
+                    "source_code": {
+                        "type": "string"
+                    },
+                    "status": {
                         "type": "string"
                     },
                     "time_spent": {

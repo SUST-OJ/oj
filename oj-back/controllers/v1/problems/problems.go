@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sust-oj/back/database"
 	v1_models "sust-oj/back/models/v1"
 	"time"
@@ -204,16 +205,11 @@ func V1CreateProblemController(c *gin.Context) {
 // @Router			/v1/problems/{id} [get]
 func V1GetProblemController(c *gin.Context) {
 	val, exists := c.Get("current_user")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Authentication required",
-			},
-		})
-		return
+	var user *v1_models.User
+	if exists {
+		u := val.(v1_models.User)
+		user = &u
 	}
-	user := val.(v1_models.User)
 
 	problemIDStr := c.Param("id")
 	problemID, err := uuid.Parse(problemIDStr)
@@ -279,6 +275,15 @@ func V1GetProblemController(c *gin.Context) {
 
 	// Access control check
 	if problem.Status == v1_models.ProblemStatusDraft || problem.Status == v1_models.ProblemStatusPending {
+		if user == nil {
+			c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Authentication required to view draft problems",
+				},
+			})
+			return
+		}
 		if user.Type != v1_models.UserTypeAdmin {
 			// Check if user is a collaborator
 			isCollaborator := false
@@ -334,22 +339,31 @@ type ListProblemsData struct {
 // @Router			/v1/problems [get]
 func V1ListProblemsController(c *gin.Context) {
 	val, exists := c.Get("current_user")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Authentication required",
-			},
-		})
-		return
+	var user *v1_models.User
+	if exists {
+		u := val.(v1_models.User)
+		user = &u
 	}
-	user := val.(v1_models.User)
 
 	statusStr := c.DefaultQuery("status", "published")
-	status := v1_models.ProblemStatus(statusStr)
 
-	// Ensure status is valid
-	if status != v1_models.ProblemStatusDraft && status != v1_models.ProblemStatusPending && status != v1_models.ProblemStatusPublished {
+	// Unauthenticated users and students only see published problems
+	if user == nil || user.Type == v1_models.UserTypeStudent {
+		if statusStr == "all" || statusStr == string(v1_models.ProblemStatusDraft) || statusStr == string(v1_models.ProblemStatusPending) {
+			if statusStr != "all" {
+				c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: "Access denied: Cannot view draft or pending problems",
+					},
+				})
+				return
+			}
+			statusStr = string(v1_models.ProblemStatusPublished)
+		}
+	}
+
+	if statusStr != "all" && statusStr != string(v1_models.ProblemStatusDraft) && statusStr != string(v1_models.ProblemStatusPending) && statusStr != string(v1_models.ProblemStatusPublished) {
 		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
 			Success: false,
 			Error: &v1_models.ApiError{
@@ -359,163 +373,96 @@ func V1ListProblemsController(c *gin.Context) {
 		return
 	}
 
-	// Restrict students from viewing draft/pending lists
-	if (status == v1_models.ProblemStatusDraft || status == v1_models.ProblemStatusPending) && user.Type == v1_models.UserTypeStudent {
-		c.JSON(http.StatusForbidden, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Access denied: Students are not allowed to view draft or pending problems",
-			},
-		})
-		return
-	}
-
 	// Pagination parameters
-	var page, limit int
-
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if err != nil {
-		c.JSON(400, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Invalid page query parameter",
-			},
-		})
-		return
-	}
-	if page < 1 {
+	if err != nil || page < 1 {
 		page = 1
 	}
 
-	limit, err = strconv.Atoi(c.DefaultQuery("limit", "10"))
-	if err != nil {
-		c.JSON(400, v1_models.StatusResponse{
-			Success: false,
-			Error: &v1_models.ApiError{
-				Message: "Invalid limit query parameter",
-			},
-		})
-		return
-	}
-	if limit < 1 || limit > 100 {
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil || limit < 1 || limit > 100 {
 		limit = 10
 	}
 	offset := (page - 1) * limit
 
-	db := database.GetDB()
+	searchQuery := c.Query("q")
+	tagsQuery := c.Query("tags")
 
+	db := database.GetDB()
 	var problems []v1_models.Problem
 	var total int
 
-	// Build SQL queries dynamically based on status and user role
-	if status == v1_models.ProblemStatusPublished {
-		// Published problems: visible to all
-		countQuery := `SELECT COUNT(1) FROM "sustoj"."Problems" WHERE status = 'published'`
-		err := db.Get(&total, countQuery)
-		if err != nil {
-			slog.ErrorContext(c.Request.Context(), "failed to count published problems", "error", err)
-			c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-				Success: false,
-				Error: &v1_models.ApiError{
-					Message: "An unexpected error occurred. Please try again.",
-				},
-			})
-			return
-		}
+	var whereClauses []string
+	args := []interface{}{}
+	argIdx := 1
 
-		selectQuery := `
-			SELECT id, title, statement, note, editorial, example_input, example_output, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
-			FROM "sustoj"."Problems"
-			WHERE status = 'published'
-			ORDER BY created_at DESC
-			LIMIT $1 OFFSET $2
-		`
-		err = db.Select(&problems, selectQuery, limit, offset)
-		if err != nil {
-			slog.ErrorContext(c.Request.Context(), "failed to query published problems", "error", err)
-			c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-				Success: false,
-				Error: &v1_models.ApiError{
-					Message: "An unexpected error occurred. Please try again.",
-				},
-			})
-			return
-		}
-	} else {
-		// Draft or Pending problems
-		if user.Type == v1_models.UserTypeAdmin {
-			// Admins can see all drafts/pending
-			countQuery := `SELECT COUNT(1) FROM "sustoj"."Problems" WHERE status = $1`
-			err := db.Get(&total, countQuery, status)
-			if err != nil {
-				slog.ErrorContext(c.Request.Context(), "failed to count problems for admin list", "error", err, "status", status)
-				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "An unexpected error occurred. Please try again.",
-					},
-				})
-				return
-			}
+	if statusStr != "all" {
+		whereClauses = append(whereClauses, "p.status = $"+strconv.Itoa(argIdx))
+		args = append(args, statusStr)
+		argIdx++
+	}
 
-			selectQuery := `
-				SELECT id, title, statement, note, editorial, example_input, example_output, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
-				FROM "sustoj"."Problems"
-				WHERE status = $1
-				ORDER BY created_at DESC
-				LIMIT $2 OFFSET $3
-			`
-			err = db.Select(&problems, selectQuery, status, limit, offset)
-			if err != nil {
-				slog.ErrorContext(c.Request.Context(), "failed to query problems for admin list", "error", err, "status", status)
-				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "An unexpected error occurred. Please try again.",
-					},
-				})
-				return
-			}
-		} else {
-			// Problem setters: only see draft/pending problems they collaborate on
-			countQuery := `
-				SELECT COUNT(1)
-				FROM "sustoj"."Problems" p
-				JOIN "sustoj"."ProblemSetters" ps ON p.id = ps.problem_id
-				WHERE p.status = $1 AND ps.user_id = $2
-			`
-			err := db.Get(&total, countQuery, status, user.ID)
-			if err != nil {
-				slog.ErrorContext(c.Request.Context(), "failed to count collaborative problems for setter", "error", err, "userID", user.ID, "status", status)
-				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "An unexpected error occurred. Please try again.",
-					},
-				})
-				return
-			}
+	if searchQuery != "" {
+		whereClauses = append(whereClauses, "p.title ILIKE $"+strconv.Itoa(argIdx))
+		args = append(args, "%"+searchQuery+"%")
+		argIdx++
+	}
 
-			selectQuery := `
-				SELECT p.id, p.title, p.statement, p.note, p.editorial, p.example_input, p.example_output, p.memory_limit, p.time_limit, p.tags, p.checker_id, p.status, p.created_at, p.updated_at, p.submitted_at, p.published_at
-				FROM "sustoj"."Problems" p
-				JOIN "sustoj"."ProblemSetters" ps ON p.id = ps.problem_id
-				WHERE p.status = $1 AND ps.user_id = $2
-				ORDER BY p.created_at DESC
-				LIMIT $3 OFFSET $4
-			`
-			err = db.Select(&problems, selectQuery, status, user.ID, limit, offset)
-			if err != nil {
-				slog.ErrorContext(c.Request.Context(), "failed to query collaborative problems for setter", "error", err, "userID", user.ID, "status", status)
-				c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
-					Success: false,
-					Error: &v1_models.ApiError{
-						Message: "An unexpected error occurred. Please try again.",
-					},
-				})
-				return
-			}
+	if tagsQuery != "" {
+		tagsList := strings.Split(tagsQuery, ",")
+		whereClauses = append(whereClauses, "p.tags && $"+strconv.Itoa(argIdx))
+		args = append(args, pq.Array(tagsList))
+		argIdx++
+	}
+
+	needsJoin := false
+	if user != nil && user.Type == v1_models.UserTypeProblemSetter {
+		// Setters see all published OR their own drafts/pending
+		if statusStr == "all" {
+			whereClauses = append(whereClauses, "(p.status = 'published' OR ps.user_id = $"+strconv.Itoa(argIdx)+")")
+			args = append(args, user.ID)
+			argIdx++
+			needsJoin = true
+		} else if statusStr != string(v1_models.ProblemStatusPublished) {
+			whereClauses = append(whereClauses, "ps.user_id = $"+strconv.Itoa(argIdx))
+			args = append(args, user.ID)
+			argIdx++
+			needsJoin = true
 		}
+	}
+
+	whereSQL := ""
+	if len(whereClauses) > 0 {
+		whereSQL = "WHERE " + strings.Join(whereClauses, " AND ")
+	}
+
+	fromSQL := `FROM "sustoj"."Problems" p `
+	if needsJoin {
+		fromSQL += `LEFT JOIN "sustoj"."ProblemSetters" ps ON p.id = ps.problem_id `
+	}
+
+	countQuery := `SELECT COUNT(DISTINCT p.id) ` + fromSQL + whereSQL
+	err = db.Get(&total, countQuery, args...)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to count problems", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
+	}
+
+	selectQuery := `SELECT DISTINCT p.id, p.title, p.statement, p.note, p.editorial, p.example_input, p.example_output, p.memory_limit, p.time_limit, p.tags, p.checker_id, p.status, p.created_at, p.updated_at, p.submitted_at, p.published_at ` + fromSQL + whereSQL + ` ORDER BY p.created_at DESC LIMIT $` + strconv.Itoa(argIdx) + ` OFFSET $` + strconv.Itoa(argIdx+1)
+	
+	args = append(args, limit, offset)
+	err = db.Select(&problems, selectQuery, args...)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to query problems", "error", err)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{Message: "An unexpected error occurred. Please try again."},
+		})
+		return
 	}
 
 	c.JSON(http.StatusOK, v1_models.StatusResponse{
@@ -528,7 +475,6 @@ func V1ListProblemsController(c *gin.Context) {
 		},
 	})
 }
-
 // @Summary		Update Problem
 // @Description	Allows collaborators or admins to update basic problem parameters.
 // @Tags			Problems

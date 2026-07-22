@@ -1,8 +1,17 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
 	import { api, formatS3Url } from '$lib/api';
+	import { authState } from '$lib/api/auth.svelte';
 	import { Heading, Button, ButtonKind, TextInput } from '$lib/components';
 	import { goto } from '$app/navigation';
+
+	// Redirect unauthorized users
+	$effect(() => {
+		if (authState.initialized && authState.user && authState.user.type !== 'admin') {
+			goto('/dashboard');
+		}
+	});
 
 	// Tab states
 	type ActiveTab = 'users' | 'verifications';
@@ -26,15 +35,10 @@
 	let activeUserModal = $state<any>(null);
 	let activeVerifModal = $state<any>(null);
 	let selectedIDPhoto = $state<string | null>(null);
+	let activeCreateUserModal = $state(false);
+	let creatingUser = $state(false);
+	let newUser = $state({ full_name: '', username: '', email: '', type: 'student', verified: false });
 
-	// Toaster notifications
-	let toastMessage = $state('');
-	function showToast(msg: string) {
-		toastMessage = msg;
-		setTimeout(() => {
-			if (toastMessage === msg) toastMessage = '';
-		}, 4000);
-	}
 
 	async function fetchUsers(append = false) {
 		loadingUsers = true;
@@ -51,6 +55,7 @@
 				}
 			});
 			if (data?.success && data.data) {
+				const res = data.data as any;
 				if (append) {
 					users = [...users, ...(data.data.users || [])];
 				} else {
@@ -60,9 +65,18 @@
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('Failed to fetch user list.');
+			toast.error('Failed to fetch user list.');
 		} finally {
 			loadingUsers = false;
+		}
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			activeUserModal = null;
+			activeVerifModal = null;
+			selectedIDPhoto = null;
+			activeCreateUserModal = false;
 		}
 	}
 
@@ -70,12 +84,12 @@
 		loadingVerif = true;
 		try {
 			const { data } = await api.GET('/v1/users/admin/verify-manual');
-			if (data?.success && data.data) {
-				verifications = data.data;
+			if (data?.success) {
+				verifications = data.data || [];
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('Failed to fetch pending verifications.');
+			toast.error('Failed to fetch pending verifications.');
 		} finally {
 			loadingVerif = false;
 		}
@@ -128,16 +142,73 @@
 				}
 			});
 			if (data?.success) {
-				showToast(`Verification status updated successfully for @${user.username}.`);
+				toast.error(`Verification status updated successfully for @${user.username}.`);
 				currentPage = 1;
 				await fetchUsers(false);
 				activeUserModal = null;
 			} else {
-				showToast(error?.error?.message || 'Failed to update user.');
+				toast.error(error?.error?.message || 'Failed to update user.');
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('An error occurred while updating the user.');
+			toast.error('An error occurred while updating the user.');
+		}
+	}
+
+	async function updateUserRole(user: any, newRole: string) {
+		try {
+			const { data, error } = await api.PUT('/v1/users/{id}', {
+				params: {
+					path: { id: user.id }
+				},
+				body: {
+					email: user.email,
+					full_name: user.full_name,
+					type: newRole as any,
+					verified: user.verified
+				}
+			});
+			if (data?.success) {
+				toast.error(`Role updated successfully for @${user.username}.`);
+				currentPage = 1;
+				await fetchUsers(false);
+				activeUserModal = null;
+			} else {
+				toast.error(error?.error?.message || 'Failed to update user role.');
+			}
+		} catch (err) {
+			console.error(err);
+			toast.error('An error occurred while updating the user role.');
+		}
+	}
+
+	async function handleCreateUser(e: Event) {
+		e.preventDefault();
+		creatingUser = true;
+		try {
+			const { data, error } = await api.POST('/v1/users', {
+				body: {
+					full_name: newUser.full_name,
+					username: newUser.username,
+					email: newUser.email,
+					type: newUser.type as any,
+					verified: newUser.verified
+				}
+			});
+			if (data?.success) {
+				toast.error(`User @${newUser.username} created successfully.`);
+				activeCreateUserModal = false;
+				newUser = { full_name: '', username: '', email: '', type: 'student', verified: false };
+				currentPage = 1;
+				await fetchUsers(false);
+			} else {
+				toast.error(error?.error?.message || 'Failed to create user.');
+			}
+		} catch (err) {
+			console.error(err);
+			toast.error('An error occurred while creating the user.');
+		} finally {
+			creatingUser = false;
 		}
 	}
 
@@ -152,17 +223,17 @@
 				}
 			});
 			if (data?.success) {
-				showToast(`Verification request has been ${status}.`);
+				toast.error(`Verification request has been ${status}.`);
 				await fetchVerifications();
 				currentPage = 1;
 				await fetchUsers(false);
 				activeVerifModal = null;
 			} else {
-				showToast(error?.error?.message || 'Failed to review verification.');
+				toast.error(error?.error?.message || 'Failed to review verification.');
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('An error occurred during verification review.');
+			toast.error('An error occurred during verification review.');
 		}
 	}
 
@@ -175,17 +246,17 @@
 				}
 			});
 			if (data?.success) {
-				showToast(`User @${username} was deleted.`);
+				toast.error(`User @${username} was deleted.`);
 				currentPage = 1;
 				await fetchUsers(false);
 				activeUserModal = null;
 				activeVerifModal = null;
 			} else {
-				showToast(error?.error?.message || 'Failed to delete user.');
+				toast.error(error?.error?.message || 'Failed to delete user.');
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('An error occurred while deleting the user.');
+			toast.error('An error occurred while deleting the user.');
 		}
 	}
 
@@ -206,18 +277,12 @@
 </script>
 
 <svelte:head>
-	<title>User Management | Admin | SUST OJ</title>
+	<title>User Management | SUST Online Judge</title>
 </svelte:head>
 
-<!-- Toast notification overlay -->
-{#if toastMessage}
-	<div class="fixed top-6 right-6 z-[99999] flex items-center gap-3 rounded-xl border border-orange-500/20 bg-orange-950/70 px-5 py-3.5 text-xs font-bold text-orange-300 shadow-2xl backdrop-blur-md transition-all duration-300 animate-slide-in">
-		<svg class="h-4.5 w-4.5 shrink-0 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-		</svg>
-		<span>{toastMessage}</span>
-	</div>
-{/if}
+<svelte:window onkeydown={handleKeydown} />
+
+
 
 <div class="flex flex-col gap-8 font-sans">
 	<!-- Page Header -->
@@ -292,6 +357,15 @@
 						class="py-2 text-xs font-medium"
 					/>
 				</div>
+				{#if activeTab === 'users'}
+					<button
+						type="button"
+						onclick={() => activeCreateUserModal = true}
+						class="rounded-xl bg-[#f97738] hover:bg-[#ff8f59] px-4 py-2.5 text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+					>
+						+ Create User
+					</button>
+				{/if}
 			</div>
 		</div>
 
@@ -332,10 +406,10 @@
 											<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 font-bold text-orange-500 text-xs">
 												{getInitials(user.full_name, user.username)}
 											</div>
-											<div class="flex flex-col min-w-0">
+											<a href="/profile/{user.username}" class="flex flex-col min-w-0 hover:underline transition-all">
 												<span class="font-bold text-white max-w-[180px] truncate">{user.full_name}</span>
 												<span class="text-[10px] text-[#89898b] truncate">@{user.username} &bull; {user.email}</span>
-											</div>
+											</a>
 										</div>
 									</td>
 									<td class="px-6 py-4">
@@ -378,10 +452,10 @@
 									<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 font-bold text-orange-500 text-xs">
 										{getInitials(user.full_name, user.username)}
 									</div>
-									<div class="flex flex-col min-w-0">
+									<a href="/profile/{user.username}" class="flex flex-col min-w-0 hover:underline transition-all">
 										<span class="font-bold text-white truncate">{user.full_name}</span>
 										<span class="text-[10px] text-[#89898b] truncate">@{user.username} &bull; {user.email}</span>
-									</div>
+									</a>
 								</div>
 								<div class="flex items-center justify-between border-t border-[#2a2a2b]/40 pt-3">
 									<div class="flex flex-wrap items-center gap-2">
@@ -610,7 +684,15 @@
 				<div class="grid grid-cols-2 gap-3.5">
 					<div class="rounded-xl border border-[#2a2a2b] bg-[#101010]/35 px-4.5 py-3">
 						<span class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Account Role</span>
-						<span class="mt-1 block text-xs font-bold text-white uppercase">{activeUserModal.type}</span>
+						<select
+							class="mt-1 block w-full rounded bg-[#1b1b1c] border border-[#333334] text-xs font-bold text-white outline-none focus:border-orange-500 py-1 px-2 cursor-pointer"
+							value={activeUserModal.type}
+							onchange={(e) => updateUserRole(activeUserModal, e.currentTarget.value)}
+						>
+							<option value="student">Student</option>
+							<option value="problem_setter">Problem Setter</option>
+							<option value="admin">Admin</option>
+						</select>
 					</div>
 					<div class="rounded-xl border border-[#2a2a2b] bg-[#101010]/35 px-4.5 py-3">
 						<span class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Verification status</span>
@@ -745,6 +827,63 @@
 				alt="Uploaded Document Full Preview"
 				class="max-h-[75vh] max-w-full rounded-2xl border border-[#333334] object-contain bg-[#101010]"
 			/>
+		</div>
+	</div>
+{/if}
+
+<!-- Modal 4: Create User Modal -->
+{#if activeCreateUserModal}
+	<div class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+		<div class="relative flex w-full max-w-md flex-col rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-2xl transition-all duration-300 font-sans text-white">
+			<div class="flex items-center justify-between border-b border-[#2a2a2b] pb-4">
+				<h2 class="text-lg font-bold text-white">Create New User</h2>
+				<button
+					type="button"
+					onclick={() => (activeCreateUserModal = false)}
+					class="rounded-lg p-1.5 text-[#89898b] hover:bg-[#2a2a2b] hover:text-white transition-colors cursor-pointer"
+					aria-label="Close modal"
+				>
+					<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+					</svg>
+				</button>
+			</div>
+
+			<form onsubmit={handleCreateUser} class="mt-4 flex flex-col gap-4">
+				<div class="flex flex-col gap-1.5">
+					<label for="newUserFullName" class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Full Name</label>
+					<TextInput id="newUserFullName" name="full_name" bind:value={newUser.full_name} placeholder="John Doe" required />
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<label for="newUserUsername" class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Username</label>
+					<TextInput id="newUserUsername" name="username" bind:value={newUser.username} placeholder="johndoe" required />
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<label for="newUserEmail" class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Email</label>
+					<TextInput id="newUserEmail" name="email" type="email" bind:value={newUser.email} placeholder="john@example.com" required />
+				</div>
+				<div class="grid grid-cols-2 gap-4">
+					<div class="flex flex-col gap-1.5">
+						<label for="newUserRole" class="text-[9px] font-bold text-[#89898b] uppercase tracking-wider">Role</label>
+						<select id="newUserRole" bind:value={newUser.type} class="rounded-xl border border-[#333334] bg-[#1b1b1c] px-3.5 py-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500 cursor-pointer w-full h-11">
+							<option value="student">Student</option>
+							<option value="problem_setter">Problem Setter</option>
+							<option value="admin">Admin</option>
+						</select>
+					</div>
+					<div class="flex flex-col gap-1.5 justify-end">
+						<label class="flex items-center justify-center gap-2 cursor-pointer h-11 px-3.5 rounded-xl border border-[#333334] bg-[#1b1b1c] hover:border-orange-500 transition-colors">
+							<input type="checkbox" bind:checked={newUser.verified} class="accent-[#f97738] cursor-pointer" />
+							<span class="text-xs font-bold text-white">Verified</span>
+						</label>
+					</div>
+				</div>
+				<div class="mt-2 border-t border-[#2a2a2b] pt-5">
+					<button type="submit" disabled={creatingUser} class="w-full rounded-xl bg-orange-600 hover:bg-orange-500 py-3 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-50">
+						{creatingUser ? 'Creating...' : 'Create Account'}
+					</button>
+				</div>
+			</form>
 		</div>
 	</div>
 {/if}

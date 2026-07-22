@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
 	import { api } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
@@ -14,8 +15,8 @@
 	});
 
 	// Problem List State
-	type ProblemStatus = 'draft' | 'pending' | 'published';
-	let activeTab = $state<ProblemStatus>('draft');
+	type ProblemStatus = 'all' | 'draft' | 'pending' | 'published';
+	let activeTab = $state<ProblemStatus>('all');
 	let problems = $state<any[]>([]);
 	let totalProblems = $state(0);
 	let currentPage = $state(1);
@@ -42,15 +43,13 @@
 	});
 	let modalError = $state('');
 
-	// Toast State
-	let toastMessage = $state('');
-	let toastType = $state<'success' | 'error'>('success');
-	function showToast(msg: string, type: 'success' | 'error' = 'success') {
-		toastMessage = msg;
-		toastType = type;
-		setTimeout(() => {
-			if (toastMessage === msg) toastMessage = '';
-		}, 4000);
+
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			showCollabModal = false;
+			activeProblemModal = null;
+		}
 	}
 
 	async function loadStats() {
@@ -78,7 +77,7 @@
 			const res = await api.GET('/v1/problems', {
 				params: {
 					query: {
-						status: activeTab,
+						status: activeTab as any,
 						page: currentPage,
 						limit: limit
 					}
@@ -203,7 +202,7 @@
 			});
 
 			if (res.data?.success) {
-				showToast(`Added @${username} as collaborator!`, 'success');
+				toast.success(`Added @${username} as collaborator!`);
 				userSearchQuery = '';
 				searchedUsers = [];
 				// Reload collaborators list
@@ -229,7 +228,7 @@
 			});
 
 			if (res.data?.success) {
-				showToast(`Removed @${username} from collaborators.`, 'success');
+				toast.success(`Removed @${username} from collaborators.`);
 				// Reload collaborators list
 				openCollaborators(selectedProblem);
 			} else {
@@ -256,7 +255,7 @@
 			});
 
 			if (res.data?.success) {
-				showToast(`Transferred Lead ownership to @${username}.`, 'success');
+				toast.success(`Transferred Lead ownership to @${username}.`);
 				// Reload collaborators list
 				openCollaborators(selectedProblem);
 			} else {
@@ -278,47 +277,105 @@
 			});
 
 			if (res.data?.success) {
-				showToast(`Successfully deleted "${title}".`, 'success');
+				toast.success(`Successfully deleted "${title}".`);
 				loadStats();
 				loadProblems();
 			} else {
-				showToast(res.error?.error?.message || 'Failed to delete problem.', 'error');
+				toast.error(res.error?.error?.message || 'Failed to delete problem.');
 			}
 		} catch (err) {
 			console.error(err);
-			showToast('Network error deleting problem.', 'error');
+			toast.error('Network error deleting problem.');
 		}
 	}
 
 	onMount(() => {
 		loadStats();
 	});
+
+	let activeProblemModal = $state<any>(null);
+	let editingProblem = $state<any>(null);
+
+	function openEditModal(problem: any) {
+		activeProblemModal = problem;
+		// Clone problem into editing state
+		editingProblem = {
+			id: problem.id,
+			title: problem.title,
+			statement: problem.statement,
+			note: problem.note || '',
+			editorial: problem.editorial || '',
+			memory_limit: problem.memory_limit,
+			time_limit: problem.time_limit,
+			tags: problem.tags ? [...problem.tags] : [],
+			status: problem.status,
+			isEditingDetails: false
+		};
+	}
+
+	async function handleSaveProblem() {
+		if (!editingProblem) return;
+
+		// Validation
+		if (!editingProblem.title || editingProblem.title.trim().length < 2) {
+			toast.error('Title must be at least 2 characters long.');
+			return;
+		}
+		if (!editingProblem.statement || editingProblem.statement.trim().length < 5) {
+			toast.error('Statement must be at least 5 characters long.');
+			return;
+		}
+
+		try {
+			// Convert tags back to string array if inputted as string
+			let finalTags = editingProblem.tags;
+			if (typeof finalTags === 'string') {
+				finalTags = (finalTags as string)
+					.split(',')
+					.map((t: string) => t.trim())
+					.filter((t: string) => t.length > 0);
+			}
+
+			const { data, error } = await api.PUT('/v1/problems/{id}', {
+				params: {
+					path: { id: editingProblem.id }
+				},
+				body: {
+					title: editingProblem.title,
+					statement: editingProblem.statement,
+					note: editingProblem.note || '',
+					editorial: editingProblem.editorial || '',
+					memory_limit: Number(editingProblem.memory_limit),
+					time_limit: Number(editingProblem.time_limit),
+					tags: finalTags,
+					status: editingProblem.status
+				}
+			});
+
+			if (data?.success) {
+				toast.success('Problem updated successfully.');
+				await loadProblems();
+				activeProblemModal = null;
+				editingProblem = null;
+			} else {
+				toast.error(error?.error?.message || 'Failed to save updates.');
+			}
+		} catch (err) {
+			console.error(err);
+			toast.error('An error occurred while saving the problem.');
+		}
+	}
+
 </script>
 
 <svelte:head>
-	<title>Setter Workspace | SUST Online Judge</title>
+	<title>Problem Management | SUST Online Judge</title>
 </svelte:head>
 
-<!-- Toast notification overlay -->
-{#if toastMessage}
-	<div
-		class="fixed top-6 right-6 z-[99999] flex items-center gap-3 rounded-xl border px-5 py-3.5 shadow-2xl backdrop-blur-md transition-all duration-300 animate-slide-in
-		{toastType === 'success'
-			? 'border-emerald-500/20 bg-emerald-950/70 text-emerald-300'
-			: 'border-red-500/20 bg-red-950/70 text-red-300'}"
-	>
-		{#if toastType === 'success'}
-			<svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-			</svg>
-		{:else}
-			<svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-			</svg>
-		{/if}
-		<span class="text-sm font-semibold tracking-tight">{toastMessage}</span>
-	</div>
-{/if}
+<svelte:window onkeydown={handleKeydown} />
+
+
+
 
 <div class="flex flex-col gap-8 font-sans">
 	<!-- Top Title Area -->
@@ -327,19 +384,16 @@
 			<Heading level="1" class="text-3xl font-extrabold tracking-tight text-white bg-gradient-to-r from-white to-[#aaaaad] bg-clip-text text-transparent">Problem Setter Dashboard</Heading>
 			<p class="text-sm text-[#89898b]">Compose and refine tasks. Form teams to co-author competitive programming problems.</p>
 		</div>
-		<Button
+		<button
 			type="button"
-			kind={ButtonKind.PRIMARY}
-			onclick={() => goto('/draft')}
-			class="shadow-lg shadow-orange-500/10"
+			onclick={() => goto('/dashboard/edit-problem')}
+			class="flex items-center gap-2 rounded-lg bg-[#e08e45] px-5 py-2.5 text-sm font-bold text-black shadow-lg shadow-orange-500/10 transition-colors hover:bg-[#EE964B]"
 		>
-			<span class="flex items-center gap-2">
-				<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
-				</svg>
-				Create Problem
-			</span>
-		</Button>
+			<svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+			</svg>
+			Create Problem
+		</button>
 	</div>
 
 	<!-- Stats Grid -->
@@ -404,6 +458,13 @@
 		<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 			<!-- Status Tabs -->
 			<div class="flex overflow-hidden rounded-xl border border-[#2a2a2b] bg-[#1b1b1c] p-1 font-semibold text-xs text-[#89898b]">
+				<button
+					type="button"
+					onclick={() => setTab('all')}
+					class="rounded-lg px-4.5 py-2 transition-all duration-200 cursor-pointer {activeTab === 'all' ? 'bg-[#f97738] text-white shadow-sm' : 'hover:text-white hover:bg-[#232324]'}"
+				>
+					All
+				</button>
 				<button
 					type="button"
 					onclick={() => setTab('draft')}
@@ -477,7 +538,17 @@
 						{#each filteredProblems as problem}
 							<tr class="hover:bg-[#1b1b1c]/20 transition-colors">
 								<td class="px-6 py-4 font-bold text-white max-w-[240px] truncate">
-									{problem.title}
+									<div class="flex items-center gap-2">
+										<span class="truncate">{problem.title}</span>
+										{#if activeTab === 'all'}
+											<span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0
+												{problem.status === 'published' ? 'bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20' : 
+												problem.status === 'pending' ? 'bg-[#3b82f6]/10 text-[#3b82f6] border border-[#3b82f6]/20' : 
+												'bg-[#f59e0b]/10 text-[#f59e0b] border border-[#f59e0b]/20'}">
+												{problem.status}
+											</span>
+										{/if}
+									</div>
 								</td>
 								<td class="px-6 py-4 text-[#89898b]">
 									<div class="flex flex-col gap-0.5">
@@ -518,14 +589,27 @@
 											Collaborators
 										</button>
 										<a
-											href="/draft?id={problem.id}"
+											href="/dashboard/edit-problem?id={problem.id}"
 											class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-[#aaaaad] bg-[#232324] border border-[#2a2a2b] transition-all hover:text-white hover:bg-[#2e2e2f]"
 										>
 											<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
 											</svg>
-											Edit
+											Edit Details (Setter)
 										</a>
+										{#if authState.user?.type === 'admin'}
+											<button
+												type="button"
+												onclick={() => openEditModal(problem)}
+												class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-orange-400 bg-orange-950/20 border border-orange-500/20 transition-all hover:text-white hover:bg-orange-500 cursor-pointer"
+											>
+												<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+												</svg>
+												Admin Quick Edit
+											</button>
+										{/if}
 										{#if activeTab === 'draft'}
 											<button
 												type="button"
@@ -558,7 +642,8 @@
 
 <!-- Collaborator Management Modal -->
 {#if showCollabModal}
-	<div class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+
+		<div class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm" onclick={(e) => { if (e.target === e.currentTarget) showCollabModal = false; }} aria-hidden="true">
 		<div class="relative flex w-full max-w-lg flex-col rounded-2xl border border-[#333334] bg-[#1b1b1c] shadow-2xl p-6 transition-all duration-300 font-sans">
 			<!-- Header -->
 			<div class="flex items-center justify-between border-b border-[#2a2a2b] pb-4">
@@ -703,19 +788,175 @@
 	</div>
 {/if}
 
-<style>
-	/* Custom toast animation */
-	@keyframes slideIn {
-		from {
-			transform: translateY(-20px);
-			opacity: 0;
-		}
-		to {
-			transform: translateY(0);
-			opacity: 1;
-		}
-	}
-	:global(.animate-slide-in) {
-		animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-	}
-</style>
+<!-- Modal 2: Problem Action/Edit Modal -->
+	{#if activeProblemModal && editingProblem}
+		<div
+			class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+		>
+			<div
+				class="w-full max-w-2xl rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-2xl flex flex-col gap-5 text-white max-h-[90vh] overflow-y-auto"
+			>
+				<div class="flex items-center justify-between border-b border-[#333334] pb-2">
+					<Heading level="3" class="text-lg font-bold text-white"
+						>{editingProblem.isEditingDetails ? 'Edit Problem Details' : editingProblem.title}</Heading
+					>
+					<button
+						type="button"
+						onclick={() => (activeProblemModal = null)}
+						class="text-[#89898b] hover:text-white cursor-pointer"
+					>
+						<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2.5"
+								d="M6 18L18 6M6 6l12 12"
+							></path>
+						</svg>
+					</button>
+				</div>
+
+				{#if !editingProblem.isEditingDetails}
+					<!-- Basic status and quick actions form -->
+					<div class="flex flex-col gap-4">
+						<div class="flex flex-col gap-2">
+							<label for="visibilitySelect" class="text-xs font-bold text-[#89898b]">Visibility</label>
+							<select
+								id="visibilitySelect"
+								bind:value={editingProblem.status}
+								class="rounded-xl border-2 border-[#333334] bg-[#1b1b1c] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500 transition-colors cursor-pointer"
+							>
+								<option value="published">Public</option>
+								<option value="pending">Pending</option>
+								<option value="draft">Draft</option>
+							</select>
+						</div>
+
+						<button
+							type="button"
+							onclick={() => goto(`/dashboard/edit-problem?id=${editingProblem.id}`)}
+							class="w-full rounded-xl bg-[#f97738] hover:bg-orange-600 py-3 text-sm font-bold text-white transition-colors cursor-pointer"
+						>
+							Edit Problem
+						</button>
+
+						<button
+							type="button"
+							onclick={() => deleteProblem(editingProblem.id, editingProblem.title)}
+							class="w-full rounded-xl bg-red-500 hover:bg-red-600 py-3 text-sm font-bold text-white transition-colors cursor-pointer"
+						>
+							Delete
+						</button>
+					</div>
+				{:else}
+					<!-- Detailed editor form -->
+					<div class="flex flex-col gap-4 text-sm">
+						<div class="flex flex-col gap-2">
+							<label for="editTitle" class="font-bold text-[#89898b] text-xs">Title</label>
+							<input
+								id="editTitle"
+								type="text"
+								bind:value={editingProblem.title}
+								class="rounded-xl border-2 border-[#333334] bg-transparent px-4 py-2 text-white outline-none focus:border-orange-500"
+							/>
+						</div>
+
+						<div class="flex flex-col gap-2">
+							<label for="editStatement" class="font-bold text-[#89898b] text-xs">Statement</label>
+							<textarea
+								id="editStatement"
+								rows="5"
+								bind:value={editingProblem.statement}
+								class="rounded-xl border-2 border-[#333334] bg-transparent p-4 text-white outline-none focus:border-orange-500 font-mono text-xs"
+							></textarea>
+						</div>
+
+						<div class="grid grid-cols-2 gap-4">
+							<div class="flex flex-col gap-2">
+								<label for="editMemory" class="font-bold text-[#89898b] text-xs"
+									>Memory Limit (MB)</label
+								>
+								<input
+									id="editMemory"
+									type="number"
+									bind:value={editingProblem.memory_limit}
+									class="rounded-xl border-2 border-[#333334] bg-transparent px-4 py-2 text-white outline-none focus:border-orange-500"
+								/>
+							</div>
+							<div class="flex flex-col gap-2">
+								<label for="editTime" class="font-bold text-[#89898b] text-xs">Time Limit (sec)</label>
+								<input
+									id="editTime"
+									type="number"
+									step="0.1"
+									bind:value={editingProblem.time_limit}
+									class="rounded-xl border-2 border-[#333334] bg-transparent px-4 py-2 text-white outline-none focus:border-orange-500"
+								/>
+							</div>
+						</div>
+
+						<div class="flex flex-col gap-2">
+							<label for="editTags" class="font-bold text-[#89898b] text-xs"
+								>Tags (comma separated)</label
+							>
+							<input
+								id="editTags"
+								type="text"
+								value={Array.isArray(editingProblem.tags)
+									? editingProblem.tags.join(', ')
+									: editingProblem.tags}
+								oninput={(e) => (editingProblem.tags = e.currentTarget.value)}
+								class="rounded-xl border-2 border-[#333334] bg-transparent px-4 py-2 text-white outline-none focus:border-orange-500"
+							/>
+						</div>
+
+						<div class="flex flex-col gap-2">
+							<label for="editNote" class="font-bold text-[#89898b] text-xs">Note</label>
+							<textarea
+								id="editNote"
+								rows="3"
+								bind:value={editingProblem.note}
+								class="rounded-xl border-2 border-[#333334] bg-transparent p-4 text-white outline-none focus:border-orange-500 text-xs"
+							></textarea>
+						</div>
+
+						<div class="flex flex-col gap-2">
+							<label for="editEditorial" class="font-bold text-[#89898b] text-xs">Editorial</label>
+							<textarea
+								id="editEditorial"
+								rows="3"
+								bind:value={editingProblem.editorial}
+								class="rounded-xl border-2 border-[#333334] bg-transparent p-4 text-white outline-none focus:border-orange-500 text-xs"
+							></textarea>
+						</div>
+
+						<button
+							type="button"
+							onclick={() => (editingProblem.isEditingDetails = false)}
+							class="w-full rounded-xl bg-[#2a2a2b] hover:bg-[#3a3a3b] py-2.5 text-xs font-bold text-white transition-colors cursor-pointer"
+						>
+							&larr; Back to Visibilty & Delete
+						</button>
+					</div>
+				{/if}
+
+				<!-- Footer Controls -->
+				<div class="flex gap-4 border-t border-[#333334] pt-4">
+					<button
+						type="button"
+						onclick={() => (activeProblemModal = null)}
+						class="flex-1 rounded-xl border-2 border-[#333334] bg-transparent hover:bg-[#1b1b1c] py-3 text-sm font-bold text-white transition-colors cursor-pointer"
+					>
+						Cancel
+					</button>
+					<button
+						type="button"
+						onclick={handleSaveProblem}
+						class="flex-1 rounded-xl bg-[#f97738] hover:bg-orange-600 py-3 text-sm font-bold text-white transition-colors cursor-pointer"
+					>
+						Save
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}

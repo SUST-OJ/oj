@@ -252,22 +252,38 @@
 							<div class="flex items-center gap-3">
 								{#if submission.verdict === 'PENDING' || submission.status === 'PENDING'}
 									<span
-										class="animate-pulse rounded-lg border border-blue-500/30 bg-blue-950/40 px-4 py-1.5 text-lg font-bold text-blue-400"
+										class="animate-pulse rounded border border-blue-500/30 bg-blue-950/40 px-4 py-1.5 text-2xl font-bold text-blue-400"
 									>
 										PENDING
 									</span>
 									<span class="text-xs text-[#89898b]">Running on testcases...</span>
 								{:else if submission.verdict === 'AC'}
 									<span
-										class="rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-4 py-1.5 text-lg font-bold text-emerald-400"
+										class="rounded border border-emerald-500/30 bg-emerald-950/40 px-4 py-1.5 text-2xl font-bold text-emerald-400"
 									>
-										ACCEPTED (AC)
+										AC
 									</span>
+									<span class="text-xs font-semibold text-emerald-400/70">Accepted</span>
 								{:else}
 									<span
-										class="rounded-lg border border-red-500/30 bg-red-950/40 px-4 py-1.5 text-lg font-bold text-red-400"
+										class="rounded border border-red-500/30 bg-red-950/40 px-4 py-1.5 text-2xl font-bold text-red-400"
 									>
-										{submission.verdict || 'WRONG ANSWER (WA)'}
+										{submission.verdict || 'WA'}
+									</span>
+									<span class="text-xs font-semibold text-red-400/70">
+										{#if submission.verdict === 'WA'}
+											Wrong Answer
+										{:else if submission.verdict === 'TLE'}
+											Time Limit Exceeded
+										{:else if submission.verdict === 'MLE'}
+											Memory Limit Exceeded
+										{:else if submission.verdict === 'CE'}
+											Compilation Error
+										{:else if submission.verdict === 'RE'}
+											Runtime Error
+										{:else}
+											Rejected
+										{/if}
 									</span>
 								{/if}
 							</div>
@@ -285,42 +301,25 @@
 							</div>
 						</div>
 					</div>
-
-					<div class="mt-2 flex flex-col gap-2 border-t border-[#232324] pt-4">
-						<span class="text-xs font-semibold tracking-wider text-[#89898b] uppercase"
-							>Submission ID</span
-						>
-						<div
-							class="flex items-center justify-between rounded-lg border border-[#232324] bg-[#101010] px-4 py-2"
-						>
-							<span class="font-mono text-xs text-[#aaaaad] select-all md:text-sm"
-								>{submission.id}</span
-							>
-							<Button
-								kind={ButtonKind.SECONDARY_BORDERLESS}
-								class="text-primary px-2 py-1 text-xs font-semibold hover:text-white"
-								onclick={copyCode}
-							>
-								{copied ? 'Copied!' : 'Copy'}
-							</Button>
+					{#if submission.status && submission.status !== 'PENDING' && submission.status !== 'Compilation successful'}
+						<div class="mt-2 flex flex-col gap-2 border-t border-[#333334] pt-4">
+							<div class="flex items-center gap-2 text-[#89898b]">
+								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+								</svg>
+								<span class="text-xs font-semibold uppercase tracking-wider">Execution / Compiler Feedback</span>
+							</div>
+							<div class="relative overflow-hidden rounded-lg bg-[#101010] p-4 border border-[#232324]">
+								<pre class="overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text">{@html submission.status}</pre>
+							</div>
 						</div>
-					</div>
+					{/if}
 				</div>
 
-				{#if submission.status && submission.status !== 'PENDING'}
-					<div class="flex flex-col gap-4 rounded-xl border border-red-500/30 bg-red-950/20 p-6">
-						<Heading level="3" class="text-base font-bold text-red-400">Execution / Compiler Feedback</Heading>
-						<div class="relative overflow-hidden rounded-lg border border-red-500/20 bg-[#101010] p-4">
-							<pre class="overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre text-red-300 select-text md:text-sm">{@html submission.status}</pre>
-						</div>
-					</div>
-				{/if}
-
-				<!-- Source Code Display -->
+				<!-- Source Code Display with Line Numbers -->
 				<div class="flex flex-col gap-4 rounded-xl border border-[#333334] bg-[#1b1b1c] p-6">
 					<div class="flex items-center justify-between border-b border-[#232324] pb-3">
-						<Heading level="3" class="text-base font-bold text-white">Submitted Source Code</Heading
-						>
+						<Heading level="3" class="text-base font-bold text-white">Submitted Source Code</Heading>
 						<Button
 							kind={ButtonKind.SECONDARY}
 							class="px-3 py-1.5 text-xs font-semibold"
@@ -330,11 +329,17 @@
 						</Button>
 					</div>
 
-					<div class="relative overflow-hidden rounded-lg border border-[#232324] bg-[#101010] p-4">
-						<pre
-							class="max-h-[500px] overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre text-[#aaaaad] select-text md:text-sm"><code
-								class="hljs">{@html highlightedCode || submission.source_code}</code
-							></pre>
+					<div class="relative flex overflow-x-auto rounded-lg border border-[#232324] bg-[#101010] p-4">
+						<!-- Line Numbers -->
+						<div class="flex flex-col border-r border-[#333334] pr-4 text-right font-mono text-xs leading-relaxed text-[#89898b] select-none md:text-sm">
+							{#if submission.source_code}
+								{#each Array(submission.source_code.split('\n').length) as _, i}
+									<span>{i + 1}</span>
+								{/each}
+							{/if}
+						</div>
+						<!-- Code Content -->
+						<pre class="pl-4 font-mono text-xs leading-relaxed whitespace-pre text-[#aaaaad] select-text md:text-sm"><code class="hljs !bg-transparent !p-0">{@html highlightedCode || submission.source_code}</code></pre>
 					</div>
 				</div>
 			</div>
