@@ -21,8 +21,7 @@
 	// API Data States
 	let problem = $state<any>(null);
 	let testcases = $state<any[]>([]);
-	let sample_input = $state<string>('');
-	let sample_output = $state<string>('');
+	let sampleTestcases = $state<{ id: string; serial: number; label?: string; input: string; output: string }[]>([]);
 	let submissions = $state<any[]>([]);
 	let sub_total = $state(0);
 	let sub_current_page = $state(1);
@@ -109,42 +108,15 @@
 				problem = probData.data;
 			}
 
-			// Fetch testcases
-			const { data: tcData } = await api.GET('/v1/problems/{id}/testcases', {
+			// Fetch sample testcases directly from backend
+			const { data: samplesData } = await api.GET('/v1/problems/{id}/samples', {
 				params: {
 					path: { id: problemId }
 				}
 			});
 
-			if (tcData?.success && tcData.data) {
-				testcases = tcData.data;
-				// Find samples and try fetching files or use fallback
-				const samples = testcases.filter((tc: any) => tc.is_sample);
-				if (samples.length > 0) {
-					// Fetch sample input
-					try {
-						const sampleTc = samples[0];
-						const response = await fetch(`${PUBLIC_API_URL}${sampleTc.input_url}`);
-						if (response.ok) {
-							sample_input = await response.text();
-						}
-					} catch (e) {
-						console.warn('Could not load sample input file content. Using fallback.');
-					}
-
-					// Fetch sample output
-					try {
-						const sampleTc = samples[0];
-						if (sampleTc.output_url) {
-							const response = await fetch(`${PUBLIC_API_URL}${sampleTc.output_url}`);
-							if (response.ok) {
-								sample_output = await response.text();
-							}
-						}
-					} catch (e) {
-						console.warn('Could not load sample output file content. Using fallback.');
-					}
-				}
+			if (samplesData?.success && samplesData.data) {
+				sampleTestcases = samplesData.data as any[];
 			}
 
 
@@ -690,27 +662,31 @@
 							{/if}
 
 							<!-- Sample Testcases / Examples -->
-							{#if (problem?.example_input || sample_input) || (problem?.example_output || sample_output)}
-								{@const effectiveInput = problem?.example_input || sample_input}
-								{@const effectiveOutput = problem?.example_output || sample_output}
-								<div class="flex flex-col gap-2.5">
-									<h3 class="text-xs font-bold tracking-wider text-[#EE964B] uppercase">Example</h3>
-									<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-										{#if effectiveInput}
-											<div class="flex flex-col gap-2">
-												<span class="text-xs font-bold text-[#aaaaad]">Input</span>
-												<pre
-													class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{effectiveInput}</pre>
+							{#if sampleTestcases.length > 0}
+								<div class="flex flex-col gap-6">
+									{#each sampleTestcases as sample, idx}
+										<div class="flex flex-col gap-2.5">
+											<h3 class="text-xs font-bold tracking-wider text-[#EE964B] uppercase">
+												{sample.label ? `Example: ${sample.label}` : `Example ${sampleTestcases.length > 1 ? idx + 1 : ''}`}
+											</h3>
+											<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+												{#if sample.input}
+													<div class="flex flex-col gap-2">
+														<span class="text-xs font-bold text-[#aaaaad]">Input</span>
+														<pre
+															class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample.input}</pre>
+													</div>
+												{/if}
+												{#if sample.output}
+													<div class="flex flex-col gap-2">
+														<span class="text-xs font-bold text-[#aaaaad]">Output</span>
+														<pre
+															class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{sample.output}</pre>
+													</div>
+												{/if}
 											</div>
-										{/if}
-										{#if effectiveOutput}
-											<div class="flex flex-col gap-2">
-												<span class="text-xs font-bold text-[#aaaaad]">Output</span>
-												<pre
-													class="rounded-lg border border-[#333334] bg-[#232324] p-4 font-mono text-xs whitespace-pre-wrap text-white">{effectiveOutput}</pre>
-											</div>
-										{/if}
-									</div>
+										</div>
+									{/each}
 								</div>
 							{/if}
 

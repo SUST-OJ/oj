@@ -19,29 +19,25 @@ import (
 
 // CreateProblemRequest represents the payload to create a new draft problem.
 type CreateProblemRequest struct {
-	Title         string   `json:"title" binding:"required,min=2,max=150"`
-	Statement     string   `json:"statement" binding:"required,min=5,max=50000"`
-	Note          *string  `json:"note" binding:"omitempty,max=10000"`
-	Editorial     *string  `json:"editorial" binding:"omitempty,max=50000"`
-	ExampleInput  *string  `json:"example_input" binding:"omitempty,max=50000"`
-	ExampleOutput *string  `json:"example_output" binding:"omitempty,max=50000"`
-	MemoryLimit   float64  `json:"memory_limit" binding:"required,gt=0,lte=1024"`
-	TimeLimit     float64  `json:"time_limit" binding:"required,gt=0,lte=10"`
-	Tags          []string `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
+	Title       string   `json:"title" binding:"required,min=2,max=150"`
+	Statement   string   `json:"statement" binding:"required,min=5,max=50000"`
+	Note        *string  `json:"note" binding:"omitempty,max=10000"`
+	Editorial   *string  `json:"editorial" binding:"omitempty,max=50000"`
+	MemoryLimit float64  `json:"memory_limit" binding:"required,gt=0,lte=1024"`
+	TimeLimit   float64  `json:"time_limit" binding:"required,gt=0,lte=10"`
+	Tags        []string `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
 }
 
 // UpdateProblemRequest represents the payload to update problem details.
 type UpdateProblemRequest struct {
-	Title         string                  `json:"title" binding:"required,min=2,max=150"`
-	Statement     string                  `json:"statement" binding:"required,min=5,max=50000"`
-	Note          *string                 `json:"note" binding:"omitempty,max=10000"`
-	Editorial     *string                 `json:"editorial" binding:"omitempty,max=50000"`
-	ExampleInput  *string                 `json:"example_input" binding:"omitempty,max=50000"`
-	ExampleOutput *string                 `json:"example_output" binding:"omitempty,max=50000"`
-	MemoryLimit   float64                 `json:"memory_limit" binding:"required,gt=0,lte=1024"`
-	TimeLimit     float64                 `json:"time_limit" binding:"required,gt=0,lte=10"`
-	Tags          []string                `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
-	Status        v1_models.ProblemStatus `json:"status" binding:"omitempty,oneof=draft pending published"`
+	Title       string                  `json:"title" binding:"required,min=2,max=150"`
+	Statement   string                  `json:"statement" binding:"required,min=5,max=50000"`
+	Note        *string                 `json:"note" binding:"omitempty,max=10000"`
+	Editorial   *string                 `json:"editorial" binding:"omitempty,max=50000"`
+	MemoryLimit float64                 `json:"memory_limit" binding:"required,gt=0,lte=1024"`
+	TimeLimit   float64                 `json:"time_limit" binding:"required,gt=0,lte=10"`
+	Tags        []string                `json:"tags" binding:"omitempty,max=20,dive,min=1,max=50"`
+	Status      v1_models.ProblemStatus `json:"status" binding:"omitempty,oneof=draft pending published"`
 }
 
 // @Summary		Create Problem
@@ -124,10 +120,10 @@ func V1CreateProblemController(c *gin.Context) {
 
 	// Insert Problem
 	insertProblemQuery := `
-		INSERT INTO "sustoj"."Problems" (id, title, statement, note, editorial, example_input, example_output, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, 'draft', $11, $11)
+		INSERT INTO "sustoj"."Problems" (id, title, statement, note, editorial, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, 'draft', $9, $9)
 	`
-	_, err = tx.Exec(insertProblemQuery, problemID, req.Title, req.Statement, req.Note, req.Editorial, req.ExampleInput, req.ExampleOutput, req.MemoryLimit, req.TimeLimit, pq.StringArray(req.Tags), now)
+	_, err = tx.Exec(insertProblemQuery, problemID, req.Title, req.Statement, req.Note, req.Editorial, req.MemoryLimit, req.TimeLimit, pq.StringArray(req.Tags), now)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to insert problem in transaction", "error", err, "userID", user.ID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -172,20 +168,18 @@ func V1CreateProblemController(c *gin.Context) {
 	c.JSON(http.StatusCreated, v1_models.StatusResponse{
 		Success: true,
 		Data: v1_models.Problem{
-			ID:            problemID,
-			Title:         req.Title,
-			Statement:     req.Statement,
-			Note:          req.Note,
-			Editorial:     req.Editorial,
-			ExampleInput:  req.ExampleInput,
-			ExampleOutput: req.ExampleOutput,
-			MemoryLimit:   req.MemoryLimit,
-			TimeLimit:     req.TimeLimit,
-			Tags:          pq.StringArray(req.Tags),
-			CheckerID:     nil,
-			Status:        v1_models.ProblemStatusDraft,
-			CreatedAt:     now,
-			UpdatedAt:     now,
+			ID:          problemID,
+			Title:       req.Title,
+			Statement:   req.Statement,
+			Note:        req.Note,
+			Editorial:   req.Editorial,
+			MemoryLimit: req.MemoryLimit,
+			TimeLimit:   req.TimeLimit,
+			Tags:        pq.StringArray(req.Tags),
+			CheckerID:   nil,
+			Status:      v1_models.ProblemStatusDraft,
+			CreatedAt:   now,
+			UpdatedAt:   now,
 		},
 	})
 }
@@ -228,7 +222,7 @@ func V1GetProblemController(c *gin.Context) {
 	// Fetch Problem
 	var problem v1_models.Problem
 	getProblemQuery := `
-		SELECT id, title, statement, note, editorial, example_input, example_output, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
+		SELECT id, title, statement, note, editorial, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
 		FROM "sustoj"."Problems"
 		WHERE id = $1
 	`
@@ -452,7 +446,7 @@ func V1ListProblemsController(c *gin.Context) {
 		return
 	}
 
-	selectQuery := `SELECT DISTINCT p.id, p.title, p.statement, p.note, p.editorial, p.example_input, p.example_output, p.memory_limit, p.time_limit, p.tags, p.checker_id, p.status, p.created_at, p.updated_at, p.submitted_at, p.published_at ` + fromSQL + whereSQL + ` ORDER BY p.created_at DESC LIMIT $` + strconv.Itoa(argIdx) + ` OFFSET $` + strconv.Itoa(argIdx+1)
+	selectQuery := `SELECT DISTINCT p.id, p.title, p.statement, p.note, p.editorial, p.memory_limit, p.time_limit, p.tags, p.checker_id, p.status, p.created_at, p.updated_at, p.submitted_at, p.published_at ` + fromSQL + whereSQL + ` ORDER BY p.created_at DESC LIMIT $` + strconv.Itoa(argIdx) + ` OFFSET $` + strconv.Itoa(argIdx+1)
 	
 	args = append(args, limit, offset)
 	err = db.Select(&problems, selectQuery, args...)
@@ -622,11 +616,10 @@ func V1UpdateProblemController(c *gin.Context) {
 		SET title = $1, statement = $2, note = $3, editorial = $4, memory_limit = $5, time_limit = $6, tags = $7, updated_at = $8,
 		    status = $9,
 		    submitted_at = COALESCE($10, submitted_at),
-		    published_at = COALESCE($11, published_at),
-		    example_input = $12, example_output = $13
-		WHERE id = $14
+		    published_at = COALESCE($11, published_at)
+		WHERE id = $12
 	`
-	_, err = db.Exec(updateQuery, req.Title, req.Statement, req.Note, req.Editorial, req.MemoryLimit, req.TimeLimit, pq.StringArray(req.Tags), now, targetStatus, submittedAt, publishedAt, req.ExampleInput, req.ExampleOutput, problemID)
+	_, err = db.Exec(updateQuery, req.Title, req.Statement, req.Note, req.Editorial, req.MemoryLimit, req.TimeLimit, pq.StringArray(req.Tags), now, targetStatus, submittedAt, publishedAt, problemID)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "failed to update problem details in DB", "error", err, "problemID", problemID)
 		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
@@ -641,7 +634,7 @@ func V1UpdateProblemController(c *gin.Context) {
 	// Fetch updated problem details for response
 	var updatedProblem v1_models.Problem
 	getUpdatedQuery := `
-		SELECT id, title, statement, note, editorial, example_input, example_output, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
+		SELECT id, title, statement, note, editorial, memory_limit, time_limit, tags, checker_id, status, created_at, updated_at, submitted_at, published_at
 		FROM "sustoj"."Problems"
 		WHERE id = $1
 	`

@@ -1435,3 +1435,143 @@ func V1DeleteTestcaseController(c *gin.Context) {
 		Data:    "Testcase deleted successfully",
 	})
 }
+
+type PublicSampleTestcaseResponse struct {
+	ID        uuid.UUID `json:"id"`
+	Serial    int       `json:"serial"`
+	Label     *string   `json:"label,omitempty"`
+	Input     string    `json:"input"`
+	Output    string    `json:"output"`
+}
+
+// V1GetPublicSampleTestcasesController returns all sample testcases for a problem with input and output file contents.
+// @Summary		Get Sample Testcases
+// @Description	Returns all sample testcases (with input & output text content) for a problem.
+// @Tags			Problems
+// @Produce		json
+// @Param			id	path		string	true	"Problem ID"
+// @Success		200	{object}	v1_models.StatusResponse{data=[]PublicSampleTestcaseResponse}
+// @Failure		404	{object}	v1_models.StatusResponse
+// @Failure		500	{object}	v1_models.StatusResponse
+// @Router			/v1/problems/{id}/samples [get]
+func V1GetPublicSampleTestcasesController(c *gin.Context) {
+	problemIDStr := c.Param("id")
+	problemID, err := uuid.Parse(problemIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "Invalid problem ID",
+			},
+		})
+		return
+	}
+
+	db := database.GetDB()
+
+	var problem v1_models.Problem
+	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, problemID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Problem not found",
+				},
+			})
+			return
+		}
+		slog.ErrorContext(c.Request.Context(), "failed to query problem for samples", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	// Check access permissions if draft/pending
+	if problem.Status == v1_models.ProblemStatusDraft || problem.Status == v1_models.ProblemStatusPending {
+		val, exists := c.Get("current_user")
+		if !exists {
+			c.JSON(http.StatusUnauthorized, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Authentication required to view draft problem samples",
+				},
+			})
+			return
+		}
+		currentUser := val.(v1_models.User)
+		if currentUser.Type != v1_models.UserTypeAdmin {
+			var count int
+			err = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problemID, currentUser.ID)
+			if err != nil || count == 0 {
+				c.JSON(http.StatusForbidden, v1_models.StatusResponse{
+					Success: false,
+					Error: &v1_models.ApiError{
+						Message: "Access denied: You are not a collaborator on this problem",
+					},
+				})
+				return
+			}
+		}
+	}
+
+	var testcases []v1_models.Testcase
+	query := `
+		SELECT id, problem_id, label, serial, has_output, is_sample, created_at, updated_at
+		FROM "sustoj"."Testcases"
+		WHERE problem_id = $1 AND is_sample = true
+		ORDER BY serial ASC
+	`
+	err = db.Select(&testcases, query, problemID)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "failed to query sample testcases", "error", err, "problemID", problemID)
+		c.JSON(http.StatusInternalServerError, v1_models.StatusResponse{
+			Success: false,
+			Error: &v1_models.ApiError{
+				Message: "An unexpected error occurred. Please try again.",
+			},
+		})
+		return
+	}
+
+	sampleResponses := make([]PublicSampleTestcaseResponse, 0, len(testcases))
+	for _, tc := range testcases {
+		inputContent := ""
+		outputContent := ""
+
+		inKey := fmt.Sprintf("testcases/%s/%s/input.txt", problemID.String(), tc.ID.String())
+		rc, err := services.DownloadFile(c.Request.Context(), inKey)
+		if err == nil && rc != nil {
+			buf, _ := io.ReadAll(io.LimitReader(rc, 100*1024))
+			_ = rc.Close()
+			inputContent = string(buf)
+		}
+
+		if tc.HasOutput {
+			outKey := fmt.Sprintf("testcases/%s/%s/output.txt", problemID.String(), tc.ID.String())
+			rc, err := services.DownloadFile(c.Request.Context(), outKey)
+			if err == nil && rc != nil {
+				buf, _ := io.ReadAll(io.LimitReader(rc, 100*1024))
+				_ = rc.Close()
+				outputContent = string(buf)
+			}
+		}
+
+		sampleResponses = append(sampleResponses, PublicSampleTestcaseResponse{
+			ID:     tc.ID,
+			Serial: tc.Serial,
+			Label:  tc.Label,
+			Input:  inputContent,
+			Output: outputContent,
+		})
+	}
+
+	c.JSON(http.StatusOK, v1_models.StatusResponse{
+		Success: true,
+		Data:    sampleResponses,
+	})
+}

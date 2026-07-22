@@ -1896,6 +1896,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/problems/{id}/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sample Testcases
+         * @description Returns all sample testcases (with input & output text content) for a problem.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Problem ID */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"] & {
+                            data?: components["schemas"]["problems.PublicSampleTestcaseResponse"][];
+                        };
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["v1_models.StatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/problems/{id}/testcases": {
         parameters: {
             query?: never;
@@ -4001,8 +4063,6 @@ export interface components {
         };
         "problems.CreateProblemRequest": {
             editorial?: string;
-            example_input?: string;
-            example_output?: string;
             memory_limit: number;
             note?: string;
             statement: string;
@@ -4015,6 +4075,13 @@ export interface components {
             page?: number;
             problems?: components["schemas"]["v1_models.Problem"][];
             total?: number;
+        };
+        "problems.PublicSampleTestcaseResponse": {
+            id?: string;
+            input?: string;
+            label?: string;
+            output?: string;
+            serial?: number;
         };
         "problems.SetLeadRequest": {
             user_id: string;
@@ -4040,8 +4107,6 @@ export interface components {
         };
         "problems.UpdateProblemRequest": {
             editorial?: string;
-            example_input?: string;
-            example_output?: string;
             memory_limit: number;
             note?: string;
             statement: string;
@@ -4187,8 +4252,6 @@ export interface components {
             checker_id?: string;
             created_at?: string;
             editorial?: string;
-            example_input?: string;
-            example_output?: string;
             id?: string;
             memory_limit?: number;
             note?: string;
@@ -4206,8 +4269,6 @@ export interface components {
             collaborators?: components["schemas"]["v1_models.CollaboratorResponse"][];
             created_at?: string;
             editorial?: string;
-            example_input?: string;
-            example_output?: string;
             id?: string;
             memory_limit?: number;
             note?: string;

@@ -14,6 +14,7 @@ func SetupV1ProblemRoutes(rg *gin.RouterGroup) {
 	// Public routes
 	problems.GET("", v1_middlewares.OptionalAuth(), problems_ctrl.V1ListProblemsController)
 	problems.GET("/:id", v1_middlewares.OptionalAuth(), problems_ctrl.V1GetProblemController)
+	problems.GET("/:id/samples", v1_middlewares.OptionalAuth(), problems_ctrl.V1GetPublicSampleTestcasesController)
 
 	// Protected routes
 	authProblems := problems.Group("")

@@ -2071,6 +2071,73 @@
                 }
             }
         },
+        "/v1/problems/{id}/samples": {
+            "get": {
+                "description": "Returns all sample testcases (with input & output text content) for a problem.",
+                "tags": [
+                    "Problems"
+                ],
+                "summary": "Get Sample Testcases",
+                "parameters": [
+                    {
+                        "description": "Problem ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/problems.PublicSampleTestcaseResponse"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/v1_models.StatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/problems/{id}/testcases": {
             "get": {
                 "security": [
@@ -4678,14 +4745,6 @@
                         "type": "string",
                         "maxLength": 50000
                     },
-                    "example_input": {
-                        "type": "string",
-                        "maxLength": 50000
-                    },
-                    "example_output": {
-                        "type": "string",
-                        "maxLength": 50000
-                    },
                     "memory_limit": {
                         "type": "number",
                         "maximum": 1024
@@ -4733,6 +4792,26 @@
                         }
                     },
                     "total": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "problems.PublicSampleTestcaseResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "input": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "output": {
+                        "type": "string"
+                    },
+                    "serial": {
                         "type": "integer"
                     }
                 }
@@ -4836,14 +4915,6 @@
                 ],
                 "properties": {
                     "editorial": {
-                        "type": "string",
-                        "maxLength": 50000
-                    },
-                    "example_input": {
-                        "type": "string",
-                        "maxLength": 50000
-                    },
-                    "example_output": {
                         "type": "string",
                         "maxLength": 50000
                     },
@@ -5343,12 +5414,6 @@
                     "editorial": {
                         "type": "string"
                     },
-                    "example_input": {
-                        "type": "string"
-                    },
-                    "example_output": {
-                        "type": "string"
-                    },
                     "id": {
                         "type": "string"
                     },
@@ -5403,12 +5468,6 @@
                         "type": "string"
                     },
                     "editorial": {
-                        "type": "string"
-                    },
-                    "example_input": {
-                        "type": "string"
-                    },
-                    "example_output": {
                         "type": "string"
                     },
                     "id": {

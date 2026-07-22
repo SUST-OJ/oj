@@ -30,8 +30,7 @@
 	let outputFormat = $state('');
 	let note = $state('');
 	let editorial = $state('');
-	let exampleInput = $state('');
-	let exampleOutput = $state('');
+	let sampleTestcases = $state<{ id: string; serial: number; label?: string; input: string; output: string }[]>([]);
 	let memoryLimit = $state(256);
 	let timeLimit = $state(1.0);
 	let tagsInput = $state('');
@@ -123,8 +122,7 @@
 		outputFormat = '';
 		note = '';
 		editorial = '';
-		exampleInput = '';
-		exampleOutput = '';
+		sampleTestcases = [];
 		memoryLimit = 256;
 		timeLimit = 1.0;
 		tagsInput = '';
@@ -159,8 +157,6 @@
 				outputFormat = parsed.outputFormat;
 				note = prob.note || '';
 				editorial = prob.editorial || '';
-				exampleInput = prob.example_input || '';
-				exampleOutput = prob.example_output || '';
 				memoryLimit = prob.memory_limit ?? 256;
 				timeLimit = prob.time_limit ?? 1.0;
 				tagsInput = prob.tags ? prob.tags.join(', ') : '';
@@ -198,6 +194,12 @@
 			if (tcRes?.success && tcRes.data) {
 				testcases = tcRes.data;
 			}
+			const { data: sampleRes } = await api.GET('/v1/problems/{id}/samples', {
+				params: { path: { id: problemId } }
+			});
+			if (sampleRes?.success && sampleRes.data) {
+				sampleTestcases = sampleRes.data as any[];
+			}
 		} catch (err) {
 			console.error('Failed to load testcases', err);
 		}
@@ -234,8 +236,6 @@
 						statement: fullStatement,
 						note: note || undefined,
 						editorial: editorial || undefined,
-						example_input: exampleInput || undefined,
-						example_output: exampleOutput || undefined,
 						memory_limit: Number(memoryLimit),
 						time_limit: Number(timeLimit),
 						tags: finalTags
@@ -257,8 +257,6 @@
 						statement: fullStatement,
 						note: note || undefined,
 						editorial: editorial || undefined,
-						example_input: exampleInput || undefined,
-						example_output: exampleOutput || undefined,
 						memory_limit: Number(memoryLimit),
 						time_limit: Number(timeLimit),
 						tags: finalTags,
@@ -692,34 +690,7 @@
 								></textarea>
 							</div>
 
-							<!-- Example Section -->
-							<div class="flex flex-col gap-4 border-t border-[#232324] pt-4">
-								<h4 class="text-xs font-bold uppercase tracking-wider text-[#aaaaad]">Example Input/Output Pair</h4>
-								<div class="rounded-xl border border-[#333334] bg-[#232324]/20 p-4 flex flex-col gap-3 relative">
-									<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-										<div class="flex flex-col gap-1.5">
-											<label for="exampleInput" class="text-[10px] font-bold text-[#89898b]">Example Input</label>
-											<textarea
-												id="exampleInput"
-												rows="4"
-												placeholder="Example input..."
-												bind:value={exampleInput}
-												class="rounded-xl border border-[#333334] bg-[#1b1b1c] p-3 text-xs font-mono outline-none focus:border-orange-500 transition-colors leading-relaxed"
-											></textarea>
-										</div>
-										<div class="flex flex-col gap-1.5">
-											<label for="exampleOutput" class="text-[10px] font-bold text-[#89898b]">Example Output</label>
-											<textarea
-												id="exampleOutput"
-												rows="4"
-												placeholder="Example output..."
-												bind:value={exampleOutput}
-												class="rounded-xl border border-[#333334] bg-[#1b1b1c] p-3 text-xs font-mono outline-none focus:border-orange-500 transition-colors leading-relaxed"
-											></textarea>
-										</div>
-									</div>
-								</div>
-							</div>
+
 
 							<!-- Note -->
 							<div class="flex flex-col gap-2">
@@ -780,7 +751,7 @@
 							<span class="text-xs font-bold uppercase tracking-wider text-[#89898b]">Realtime Preview</span>
 						</div>
 
-						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]" use:renderMathAction={statement + inputFormat + outputFormat + note + exampleInput + exampleOutput}>
+						<div class="flex flex-col gap-6 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 min-h-[500px]" use:renderMathAction={statement + inputFormat + outputFormat + note}>
 							<div>
 								<h2 class="text-2xl font-extrabold text-white">{title || 'Problem Title'}</h2>
 								<!-- Meta specs -->
@@ -812,27 +783,38 @@
 								</div>
 							</div>
 
-							<!-- Example Preview -->
-							{#if exampleInput || exampleOutput}
+							<!-- Sample Testcases Preview -->
+							{#if sampleTestcases.length > 0}
 								<div class="flex flex-col gap-4 mt-4 border-t border-[#232324]/50 pt-4">
-									<h3 class="text-sm font-bold text-orange-400 uppercase tracking-wider">Example</h3>
-									<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-										{#if exampleInput}
-											<div class="flex flex-col gap-1.5">
-												<span class="text-xs font-bold text-[#89898b]">Example Input</span>
-												<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
-													<pre class="whitespace-pre-wrap">{exampleInput}</pre>
+									<h3 class="text-sm font-bold text-orange-400 uppercase tracking-wider">
+										Sample Testcases ({sampleTestcases.length})
+									</h3>
+									<div class="flex flex-col gap-4">
+										{#each sampleTestcases as sample, idx}
+											<div class="flex flex-col gap-2">
+												<span class="text-xs font-bold text-[#89898b]">
+													{sample.label ? `Sample: ${sample.label}` : `Sample ${sampleTestcases.length > 1 ? idx + 1 : ''}`}
+												</span>
+												<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+													{#if sample.input}
+														<div class="flex flex-col gap-1.5">
+															<span class="text-[10px] font-bold text-[#89898b] uppercase">Input</span>
+															<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
+																<pre class="whitespace-pre-wrap">{sample.input}</pre>
+															</div>
+														</div>
+													{/if}
+													{#if sample.output}
+														<div class="flex flex-col gap-1.5">
+															<span class="text-[10px] font-bold text-[#89898b] uppercase">Output</span>
+															<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
+																<pre class="whitespace-pre-wrap">{sample.output}</pre>
+															</div>
+														</div>
+													{/if}
 												</div>
 											</div>
-										{/if}
-										{#if exampleOutput}
-											<div class="flex flex-col gap-1.5">
-												<span class="text-xs font-bold text-[#89898b]">Example Output</span>
-												<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
-													<pre class="whitespace-pre-wrap">{exampleOutput}</pre>
-												</div>
-											</div>
-										{/if}
+										{/each}
 									</div>
 								</div>
 							{/if}
