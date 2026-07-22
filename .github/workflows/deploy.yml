@@ -6,7 +6,7 @@ on:
       - prod
 
 env:
-  REGISTRY_NAME: sustoj-registry-cb054936
+  REGISTRY_NAME: sustoj-registry-98f8f4b4
   CLUSTER_NAME: sustoj-cluster
 
 jobs:
