@@ -2,7 +2,7 @@
 	import { Toaster } from 'svelte-sonner';
 	import '../app.css';
 	import './layout.css';
-	import favicon from '$lib/assets/favicon.svg';
+	import favicon from '$lib/assets/logo.png';
 	import { Footer, NavBar } from '$lib/components';
 	import { onMount } from 'svelte';
 	import { authState } from '$lib/api/auth.svelte';
