@@ -324,7 +324,7 @@
 			if (error) {
 				toast.error(error.error?.message || 'Failed to delete testcase.');
 			} else if (data?.success) {
-				toast.error('Testcase deleted.');
+				toast.success('Testcase deleted.');
 				await fetchTestcases();
 			}
 		} catch (err) {
@@ -350,7 +350,7 @@
 			if (error) {
 				toast.error(error.error?.message || 'Failed to update testcase.');
 			} else if (data?.success) {
-				toast.error('Testcase sample status updated.');
+				toast.success('Testcase sample status updated.');
 				await fetchTestcases();
 			}
 		} catch (err) {
@@ -1025,6 +1025,45 @@
 													{/each}
 												</tbody>
 											</table>
+										</div>
+									{/if}
+
+									<!-- Sample Testcases Statement Preview -->
+									{#if sampleTestcases.length > 0}
+										<div class="rounded-2xl border border-orange-500/20 bg-[#1b1b1c] p-6">
+											<div class="flex items-center justify-between border-b border-[#232324] pb-3 mb-4">
+												<h3 class="text-sm font-bold uppercase tracking-wider text-orange-400">
+													Sample Testcases Preview ({sampleTestcases.length})
+												</h3>
+												<span class="text-xs text-[#89898b]">Live preview of samples shown in statement</span>
+											</div>
+											<div class="flex flex-col gap-5">
+												{#each sampleTestcases as sample, idx}
+													<div class="flex flex-col gap-2">
+														<span class="text-xs font-bold text-[#aaaaad]">
+															{sample.label ? `Sample: ${sample.label}` : `Sample ${sampleTestcases.length > 1 ? idx + 1 : ''}`}
+														</span>
+														<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+															{#if sample.input}
+																<div class="flex flex-col gap-1.5">
+																	<span class="text-[10px] font-bold text-[#89898b] uppercase">Input</span>
+																	<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
+																		<pre class="whitespace-pre-wrap">{sample.input}</pre>
+																	</div>
+																</div>
+															{/if}
+															{#if sample.output}
+																<div class="flex flex-col gap-1.5">
+																	<span class="text-[10px] font-bold text-[#89898b] uppercase">Output</span>
+																	<div class="rounded-xl bg-[#232324]/40 p-4 font-mono text-xs leading-relaxed border border-[#333334]">
+																		<pre class="whitespace-pre-wrap">{sample.output}</pre>
+																	</div>
+																</div>
+															{/if}
+														</div>
+													</div>
+												{/each}
+											</div>
 										</div>
 									{/if}
 								</div>
