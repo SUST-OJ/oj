@@ -25,7 +25,7 @@
 	}: Props = $props();
 
 	let base_class = $derived(
-		`px-4 py-2 text-sm font-semibold tracking-tight transition-colors flex items-center justify-center gap-2 ${disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`
+		`px-4 py-2 text-sm font-semibold tracking-tight whitespace-nowrap transition-colors flex items-center justify-center gap-2 ${disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`
 	);
 	let kind_class = $derived.by(() => {
 		switch (kind) {

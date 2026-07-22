@@ -539,7 +539,15 @@
 							<tr class="hover:bg-[#1b1b1c]/20 transition-colors">
 								<td class="px-6 py-4 font-bold text-white max-w-[240px] truncate">
 									<div class="flex items-center gap-2">
-										<span class="truncate">{problem.title}</span>
+										<a
+											href="/problems/{problem.id}"
+											target="_blank"
+											rel="noopener noreferrer"
+											class="truncate font-bold text-white transition-colors hover:text-[#f97738] hover:underline"
+											title="View problem"
+										>
+											{problem.title}
+										</a>
 										{#if activeTab === 'all'}
 											<span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0
 												{problem.status === 'published' ? 'bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20' : 
@@ -797,9 +805,21 @@
 				class="w-full max-w-2xl rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-2xl flex flex-col gap-5 text-white max-h-[90vh] overflow-y-auto"
 			>
 				<div class="flex items-center justify-between border-b border-[#333334] pb-2">
-					<Heading level="3" class="text-lg font-bold text-white"
-						>{editingProblem.isEditingDetails ? 'Edit Problem Details' : editingProblem.title}</Heading
-					>
+					<Heading level="3" class="text-lg font-bold text-white">
+						{#if editingProblem.isEditingDetails}
+							Edit Problem Details
+						{:else}
+							<a
+								href="/problems/{editingProblem.id}"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="hover:text-[#f97738] transition-colors hover:underline"
+								title="View problem page"
+							>
+								{editingProblem.title}
+							</a>
+						{/if}
+					</Heading>
 					<button
 						type="button"
 						onclick={() => (activeProblemModal = null)}

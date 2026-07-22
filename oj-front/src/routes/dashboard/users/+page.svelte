@@ -4,6 +4,7 @@
 	import { api, formatS3Url } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
 	import { Heading, Button, ButtonKind, TextInput } from '$lib/components';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 
 	// Redirect unauthorized users
@@ -16,6 +17,15 @@
 	// Tab states
 	type ActiveTab = 'users' | 'verifications';
 	let activeTab = $state<ActiveTab>('users');
+
+	$effect(() => {
+		const tab = page.url.searchParams.get('tab');
+		if (tab === 'verifications') {
+			activeTab = 'verifications';
+		} else if (tab === 'users') {
+			activeTab = 'users';
+		}
+	});
 
 	// State lists
 	let users = $state<any[]>([]);

@@ -291,7 +291,7 @@
 				<!-- Review Action shortcut -->
 				<div class="mt-6 border-t border-[#333334] pt-4">
 					<a
-						href="/admin/users"
+						href="/dashboard/users?tab=verifications"
 						class="flex items-center justify-center gap-2 rounded-xl bg-[#f97738]/10 py-2.5 text-xs font-bold text-[#f97738] transition-all duration-200 hover:bg-[#f97738] hover:text-white"
 					>
 						Review Verifications

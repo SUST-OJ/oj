@@ -21,3 +21,12 @@ pre, code, kbd, samp, .font-mono {
 body {
 	@apply bg-background-secondary text-white;
 }
+
+button,
+a,
+[role="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"] {
+	white-space: nowrap;
+}

@@ -2,7 +2,7 @@
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { page as sveltePage } from '$app/state';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
-	import { Button, ButtonKind, MonacoEditorPopup } from '$lib/components';
+	import { Button, ButtonKind, MonacoEditorPopup, Paginator } from '$lib/components';
 	import { toast } from 'svelte-sonner';
 	import { Tag } from 'lucide-svelte';
 	import { api, PUBLIC_API_URL } from '$lib/api';
@@ -24,6 +24,16 @@
 	let sample_input = $state<string>('');
 	let sample_output = $state<string>('');
 	let submissions = $state<any[]>([]);
+	let sub_total = $state(0);
+	let sub_current_page = $state(1);
+	let sub_last_page = $state(1);
+	const sub_limit = 20;
+
+	// Submissions Filters
+	let sub_filter_language = $state('');
+	let sub_filter_verdict = $state('');
+
+	const sub_total_pages = $derived(Math.max(1, Math.ceil(sub_total / sub_limit)));
 
 	const tabs = $derived<Tab[]>(
 		problem?.editorial ? ['statement', 'submission', 'editorial'] : ['statement', 'submission']
@@ -178,17 +188,25 @@
 	}
 
 	// Fetch submissions for this problem
-	async function loadSubmissions() {
+	async function loadSubmissions(p = sub_current_page) {
 		if (!problemId || !authState.user) return;
 		loading_submissions = true;
 		try {
+			const query: Record<string, any> = {
+				problem_id: problemId,
+				author: authState.user?.username,
+				page: p,
+				limit: sub_limit
+			};
+			if (sub_filter_language) query.language = sub_filter_language;
+			if (sub_filter_verdict) query.verdict = sub_filter_verdict;
+
 			const { data, error } = await api.GET('/v1/submissions', {
-				params: {
-					query: { problem_id: problemId, limit: 50 }
-				}
+				params: { query }
 			});
-			if (!error && data?.success && data.data?.items) {
-				submissions = data.data.items;
+			if (!error && data?.success && data.data) {
+				submissions = data.data.items || [];
+				sub_total = data.data.total || 0;
 				// Start polling if any submission is pending
 				checkAndStartPolling();
 			}
@@ -199,6 +217,27 @@
 		}
 	}
 
+	function applySubFilters() {
+		sub_current_page = 1;
+		sub_last_page = 1;
+		loadSubmissions(1);
+	}
+
+	function clearSubFilters() {
+		sub_filter_language = '';
+		sub_filter_verdict = '';
+		sub_current_page = 1;
+		sub_last_page = 1;
+		loadSubmissions(1);
+	}
+
+	$effect(() => {
+		if (sub_current_page !== sub_last_page) {
+			sub_last_page = sub_current_page;
+			loadSubmissions(sub_current_page);
+		}
+	});
+
 	// Start polling submissions if PENDING exists
 	function checkAndStartPolling() {
 		const hasPending = submissions.some(
@@ -208,13 +247,21 @@
 			if (!polling_interval) {
 				polling_interval = setInterval(async () => {
 					try {
+						const query: Record<string, any> = {
+							problem_id: problemId,
+							author: authState.user?.username,
+							page: sub_current_page,
+							limit: sub_limit
+						};
+						if (sub_filter_language) query.language = sub_filter_language;
+						if (sub_filter_verdict) query.verdict = sub_filter_verdict;
+
 						const { data, error } = await api.GET('/v1/submissions', {
-							params: {
-								query: { problem_id: problemId, limit: 50 }
-							}
+							params: { query }
 						});
-						if (!error && data?.success && data.data?.items) {
-							submissions = data.data.items;
+						if (!error && data?.success && data.data) {
+							submissions = data.data.items || [];
+							sub_total = data.data.total || 0;
 							// Stop polling if no longer pending
 							const stillPending = submissions.some(
 								(sub) => sub.status === 'PENDING' || sub.verdict === 'PENDING'
@@ -445,29 +492,6 @@
 		<div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
 			<!-- Left Sidebar Column (lg:col-span-4) -->
 			<div class="order-2 flex flex-col gap-6 lg:order-1 lg:col-span-4">
-				<!-- Contest / Dashboard Card -->
-				<div class="flex flex-col gap-5 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md">
-					<div class="flex flex-col gap-3">
-						<h3 class="text-base leading-snug font-bold text-white">SUST Online Judge</h3>
-						<div class="flex flex-col gap-2">
-							<button
-								onclick={() => goto('/problems')}
-								class="rounded-lg bg-[#e08e45] px-4 py-2 text-xs font-bold text-black shadow-sm transition-colors hover:bg-[#EE964B]"
-							>
-								Problems Archive
-							</button>
-							{#if authState.user}
-								<button
-									class="rounded-lg border border-[#333334] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#232324]"
-									onclick={() => goto(`/submissions?problem_id=${problemId}&author=${authState.user?.username}`)}
-								>
-									My Submissions
-								</button>
-							{/if}
-						</div>
-					</div>
-				</div>
-
 				<!-- Submit Card -->
 				<div
 					class="flex flex-col gap-5 rounded-2xl border border-[#333334] bg-[#1b1b1c] p-6 shadow-md"
@@ -476,6 +500,12 @@
 					<p class="-mt-2 text-xs leading-relaxed text-[#89898b]">
 						Open the editor to write or upload your code.
 					</p>
+
+					{#if problem?.status === 'draft'}
+						<div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold leading-relaxed text-amber-400">
+							⚠️ Problem is in draft. If not created properly, you may get system error when submitting.
+						</div>
+					{/if}
 
 					<div class="mt-1 flex flex-col gap-3">
 						{#if authState.user}
@@ -595,6 +625,22 @@
 							>
 						</div>
 					</div>
+
+					{#if problem?.status === 'draft'}
+						<div
+							class="mt-2 flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-400 shadow-sm"
+						>
+							<svg class="h-5 w-5 shrink-0 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+								></path>
+							</svg>
+							<span>Problem is in draft. If not created properly, you may get system error when submitting.</span>
+						</div>
+					{/if}
 				</div>
 
 				<!-- Navigation Tab Bar -->
@@ -703,10 +749,72 @@
 						<div class="flex flex-col gap-4">
 							<Heading level="3" class="text-lg font-bold text-white">My Submissions</Heading>
 
+							<!-- Filter Bar -->
+							<div
+								class="grid grid-cols-1 items-end gap-4 rounded-xl border border-[#333334] bg-[#232324]/40 p-4 sm:grid-cols-3"
+							>
+								<div class="flex w-full flex-col gap-1">
+									<label for="sub-language" class="text-xs font-semibold text-[#89898b]"
+										>Language</label
+									>
+									<select
+										id="sub-language"
+										bind:value={sub_filter_language}
+										class="w-full cursor-pointer rounded-lg border border-[#333334] bg-[#101010] px-3 py-1.5 text-xs text-white outline-none transition-all focus:border-primary focus:ring-1 focus:ring-primary/20"
+									>
+										<option value="">All</option>
+										<option value="c">C</option>
+										<option value="cpp">C++</option>
+										<option value="java">Java</option>
+										<option value="python">Python</option>
+										<option value="go">Go</option>
+										<option value="rust">Rust</option>
+									</select>
+								</div>
+
+								<div class="flex w-full flex-col gap-1">
+									<label for="sub-verdict" class="text-xs font-semibold text-[#89898b]"
+										>Verdict</label
+									>
+									<select
+										id="sub-verdict"
+										bind:value={sub_filter_verdict}
+										class="w-full cursor-pointer rounded-lg border border-[#333334] bg-[#101010] px-3 py-1.5 text-xs text-white outline-none transition-all focus:border-primary focus:ring-1 focus:ring-primary/20"
+									>
+										<option value="">All</option>
+										<option value="AC">AC</option>
+										<option value="WA">WA</option>
+										<option value="TLE">TLE</option>
+										<option value="MLE">MLE</option>
+										<option value="RE">RE</option>
+										<option value="CE">CE</option>
+										<option value="SE">SE</option>
+										<option value="PENDING">PENDING</option>
+									</select>
+								</div>
+
+								<div class="flex w-full gap-2">
+									<button
+										type="button"
+										onclick={applySubFilters}
+										class="w-full cursor-pointer rounded-lg border border-primary bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:border-orange-600 hover:bg-orange-600 active:bg-orange-700"
+									>
+										Filter
+									</button>
+									<button
+										type="button"
+										onclick={clearSubFilters}
+										class="w-full cursor-pointer rounded-lg border border-[#333334] bg-[#1b1b1c] px-3 py-1.5 text-xs font-semibold text-[#aaaaad] shadow-sm transition-colors hover:border-[#555556] hover:bg-[#232324] hover:text-white active:bg-[#2a2a2b]"
+									>
+										Clear
+									</button>
+								</div>
+							</div>
+
 							{#if loading_submissions}
 								<div class="flex justify-center py-8">
 									<svg
-										class="text-primary h-6 w-6 animate-spin"
+										class="h-6 w-6 animate-spin text-primary"
 										xmlns="http://www.w3.org/2000/svg"
 										fill="none"
 										viewBox="0 0 24 24"
@@ -730,8 +838,7 @@
 								<div
 									class="rounded-xl border border-[#333334] bg-[#232324] py-6 text-center text-sm text-[#89898b]"
 								>
-									No submissions yet for this problem. Choose language and submit code on the left
-									bar.
+									No submissions found for this problem matching your filters.
 								</div>
 							{:else}
 								<div class="overflow-x-auto">
@@ -795,6 +902,12 @@
 										</tbody>
 									</table>
 								</div>
+
+								{#if sub_total_pages > 1}
+									<div class="mt-4 flex justify-center">
+										<Paginator bind:current={sub_current_page} end={sub_total_pages} />
+									</div>
+								{/if}
 							{/if}
 						</div>
 					{/if}
