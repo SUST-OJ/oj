@@ -48,6 +48,24 @@
 	let loading = $state(true);
 	let loading_submissions = $state(false);
 	let error_message = $state('');
+
+	// Editorial Confirmation Modal State
+	let showEditorialConfirmModal = $state(false);
+	let editorialConfirmed = $state(false);
+
+	function handleTabSelect(tab: Tab) {
+		if (tab === 'editorial' && !editorialConfirmed) {
+			showEditorialConfirmModal = true;
+			return;
+		}
+		active_tab = tab;
+	}
+
+	function confirmEditorialAccess() {
+		editorialConfirmed = true;
+		showEditorialConfirmModal = false;
+		active_tab = 'editorial';
+	}
 	let success_message = $state('');
 
 	// Submit Form States
@@ -613,8 +631,8 @@
 				<div class="mt-2 flex gap-8 border-b border-[#333334] pb-0 text-sm font-semibold">
 					{#each tabs as tab}
 						<button
-							onclick={() => (active_tab = tab)}
-							class="border-b-2 pb-3 capitalize transition-all duration-200
+							onclick={() => handleTabSelect(tab)}
+							class="border-b-2 pb-3 capitalize transition-all duration-200 cursor-pointer
 							{active_tab === tab
 								? 'border-primary text-primary font-bold'
 								: 'border-transparent text-[#aaaaad] hover:text-white'}"
@@ -895,6 +913,79 @@
 						</div>
 					</div>
 				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- Editorial Confirmation Modal -->
+{#if showEditorialConfirmModal}
+	<div
+		onclick={() => (showEditorialConfirmModal = false)}
+		onkeydown={(e) => e.key === 'Escape' && (showEditorialConfirmModal = false)}
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm transition-all"
+		role="dialog"
+		aria-modal="true"
+		tabindex="-1"
+	>
+		<div
+			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e) => e.stopPropagation()}
+			role="document"
+			tabindex="0"
+			class="relative w-full max-w-lg overflow-hidden rounded-2xl border border-amber-500/30 bg-[#1b1b1c] p-6 text-white shadow-2xl transition-all"
+		>
+			<!-- Header badge & title -->
+			<div class="flex items-start gap-4">
+				<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+					<svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+						/>
+					</svg>
+				</div>
+				<div class="flex flex-col gap-1">
+					<h3 class="text-lg font-extrabold text-amber-400">Push Yourself to Try Harder!</h3>
+					<p class="text-xs font-semibold text-[#aaaaad]">
+						Are you sure you want to view the editorial solution right now?
+					</p>
+				</div>
+			</div>
+
+			<!-- Motivational Box -->
+			<div class="mt-5 rounded-xl border border-[#333334] bg-[#232324]/60 p-4 text-xs leading-relaxed text-[#c5c5c9]">
+				<p class="font-bold text-amber-200 mb-2">
+					💡 Competitive programming is all about building problem-solving grit:
+				</p>
+				<ul class="flex flex-col gap-1.5 list-disc list-inside text-[#b8b8bc]">
+					<li>Have you tested manual examples with pen & paper?</li>
+					<li>Have you checked edge cases (e.g. N=1, zeros, max constraints)?</li>
+					<li>Have you analyzed the expected time & space complexity?</li>
+				</ul>
+				<p class="mt-3 text-[11px] text-[#89898b] italic">
+					Viewing the solution early reduces long-term skill growth and deprives you of that awesome "Aha!" moment.
+				</p>
+			</div>
+
+			<!-- Action buttons -->
+			<div class="mt-6 flex flex-col-reverse sm:flex-row items-center justify-end gap-3">
+				<button
+					type="button"
+					onclick={() => (showEditorialConfirmModal = false)}
+					class="w-full sm:w-auto rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-black shadow-md transition-all hover:bg-orange-500 cursor-pointer"
+				>
+					💪 Keep Trying (Recommended)
+				</button>
+				<button
+					type="button"
+					onclick={confirmEditorialAccess}
+					class="w-full sm:w-auto rounded-xl border border-[#333334] bg-[#2a2a2b] px-4 py-2.5 text-xs font-bold text-[#aaaaad] transition-all hover:bg-[#333334] hover:text-white cursor-pointer"
+				>
+					Reveal Editorial Anyway
+				</button>
 			</div>
 		</div>
 	</div>
