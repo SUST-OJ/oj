@@ -22,7 +22,7 @@ resource "kubernetes_secret" "sustoj_secrets" {
 
   data = {
     # Managed Databases private URIs
-    DB_DSN     = "postgresql://${digitalocean_database_cluster.postgres.user}:${digitalocean_database_cluster.postgres.password}@${digitalocean_database_cluster.postgres.private_host}:${digitalocean_database_cluster.postgres.port}/${digitalocean_database_db.sustoj_db.name}?sslmode=require"
+    DB_DSN     = "postgresql://${digitalocean_database_user.sustoj_user.name}:${digitalocean_database_user.sustoj_user.password}@${digitalocean_database_cluster.postgres.private_host}:${digitalocean_database_cluster.postgres.port}/${digitalocean_database_db.sustoj_db.name}?sslmode=require"
     REDIS_ADDR = digitalocean_database_cluster.valkey.private_uri
 
     # Internal auth
