@@ -34,6 +34,11 @@ func SetupV1UserRoutes(rg *gin.RouterGroup) {
 	usersAuth.POST("/verify-manual", users_ctrl.V1SubmitManualVerificationController)
 	usersAuth.GET("/verify-manual", users_ctrl.V1GetMyManualVerificationController)
 
+	// Session management endpoints for self
+	usersAuth.GET("/me/sessions", users_ctrl.V1ListMySessionsController)
+	usersAuth.DELETE("/me/sessions/:id", users_ctrl.V1RevokeMySessionByIDController)
+	usersAuth.DELETE("/me/sessions", users_ctrl.V1RevokeOtherSessionsController)
+
 	usersAuth.GET("", v1_middlewares.RequireRoles(v1_models.UserTypeAdmin, v1_models.UserTypeProblemSetter), users_ctrl.V1ListUsersController)
 
 	// 2. Admin-only CRUD & verification endpoints

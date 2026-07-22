@@ -158,6 +158,34 @@ func RevokeOtherUserSessions(userID uuid.UUID, currentToken string) error {
 	return nil
 }
 
+// GetUserSessions retrieves all active (unexpired) sessions for a given user.
+func GetUserSessions(userID uuid.UUID) ([]v1_models.Session, error) {
+	db := database.GetDB()
+	var sessions []v1_models.Session
+	query := `
+		SELECT id, user_id, token, user_agent, ip_address, expires_at, created_at, last_active_at
+		FROM "sustoj"."Sessions"
+		WHERE user_id = $1 AND expires_at > $2
+		ORDER BY last_active_at DESC
+	`
+	err := db.Select(&sessions, query, userID, time.Now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("failed to query user sessions: %w", err)
+	}
+	return sessions, nil
+}
+
+// RevokeUserSessionByID deletes a single session by its session ID and user ID.
+func RevokeUserSessionByID(userID uuid.UUID, sessionID uuid.UUID) error {
+	db := database.GetDB()
+	query := `DELETE FROM "sustoj"."Sessions" WHERE id = $1 AND user_id = $2`
+	_, err := db.Exec(query, sessionID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to delete session: %w", err)
+	}
+	return nil
+}
+
 // StartExpiredSessionCleanupWorker runs a background goroutine that periodically prunes expired sessions.
 func StartExpiredSessionCleanupWorker(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
