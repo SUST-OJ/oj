@@ -35,6 +35,12 @@ resource "digitalocean_kubernetes_node_pool" "judge_pool" {
   labels = {
     role = "judge"
   }
+
+  taint {
+    key    = "role"
+    value  = "judge"
+    effect = "NoSchedule"
+  }
 }
 
 # Managed PostgreSQL Database
