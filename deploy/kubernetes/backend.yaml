@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: app
-        image: registry.digitalocean.com/sustoj-registry-cb054936/sustoj-backend:latest
+        image: registry.digitalocean.com/sustoj-registry-98f8f4b4/sustoj-backend:latest
         imagePullPolicy: Always
         resources:
           requests:

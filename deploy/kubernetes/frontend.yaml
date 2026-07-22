@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: web
-        image: registry.digitalocean.com/sustoj-registry-cb054936/sustoj-frontend:latest
+        image: registry.digitalocean.com/sustoj-registry-98f8f4b4/sustoj-frontend:latest
         imagePullPolicy: Always
         resources:
           requests:
