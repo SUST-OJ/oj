@@ -614,6 +614,21 @@ func V1DeleteMeController(c *gin.Context) {
 
 	db := database.GetDB()
 
+	// Prevent deleting the last admin
+	if currentUser.Type == v1_models.UserTypeAdmin {
+		var adminCount int
+		err := db.Get(&adminCount, `SELECT COUNT(1) FROM "sustoj"."Users" WHERE type = 'admin' AND id != $1`, currentUser.ID)
+		if err == nil && adminCount == 0 {
+			c.JSON(http.StatusBadRequest, v1_models.StatusResponse{
+				Success: false,
+				Error: &v1_models.ApiError{
+					Message: "Cannot delete the only remaining admin in the system. Please promote another user first.",
+				},
+			})
+			return
+		}
+	}
+
 	// Revoke sessions first (to prevent session queries of a non-existent user)
 	err := services.RevokeAllUserSessions(currentUser.ID)
 	if err != nil {

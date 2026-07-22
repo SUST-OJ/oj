@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +28,32 @@ func main() {
 	}
 	db := database.GetDB()
 	log.Println("Database connection established.")
+
+	s3Endpoint := os.Getenv("S3_ENDPOINT")
+	if s3Endpoint == "" {
+		s3Endpoint = "http://localhost:9000" // Fallback to localhost if running outside docker
+	}
+	s3Region := os.Getenv("S3_REGION")
+	if s3Region == "" {
+		s3Region = "us-east-1"
+	}
+	s3AccessKey := os.Getenv("S3_ACCESS_KEY")
+	if s3AccessKey == "" {
+		s3AccessKey = "rustfsadmin"
+	}
+	s3SecretKey := os.Getenv("S3_SECRET_KEY")
+	if s3SecretKey == "" {
+		s3SecretKey = "rustfsadmin"
+	}
+	s3BucketName := os.Getenv("S3_BUCKET_NAME")
+	if s3BucketName == "" {
+		s3BucketName = "sustoj-verifications"
+	}
+
+	log.Println("Initializing S3 storage...")
+	if err := services.InitS3(s3Endpoint, s3Region, s3AccessKey, s3SecretKey, s3BucketName); err != nil {
+		log.Fatalf("failed to initialize S3 storage: %v", err)
+	}
 
 	tx, err := db.Beginx()
 	if err != nil {
@@ -148,7 +177,7 @@ func main() {
 			MemoryLimit: 256.0,
 			TimeLimit:   1.0,
 			Tags:        pq.StringArray{"easy", "math"},
-			CheckerID:   &checkerID,
+			CheckerID:   nil,
 			Status:      "published",
 			CreatedAt:   now.Add(-7 * 24 * time.Hour),
 			UpdatedAt:   now.Add(-7 * 24 * time.Hour),
@@ -164,7 +193,7 @@ func main() {
 			MemoryLimit: 512.0,
 			TimeLimit:   2.0,
 			Tags:        pq.StringArray{"medium", "graphs", "trees"},
-			CheckerID:   &checkerID,
+			CheckerID:   nil,
 			Status:      "published",
 			CreatedAt:   now.Add(-5 * 24 * time.Hour),
 			UpdatedAt:   now.Add(-5 * 24 * time.Hour),
@@ -180,7 +209,7 @@ func main() {
 			MemoryLimit: 256.0,
 			TimeLimit:   3.0,
 			Tags:        pq.StringArray{"hard", "dynamic-programming", "bitmask"},
-			CheckerID:   &checkerID,
+			CheckerID:   nil,
 			Status:      "draft",
 			CreatedAt:   now.Add(-2 * 24 * time.Hour),
 			UpdatedAt:   now.Add(-2 * 24 * time.Hour),
@@ -266,6 +295,20 @@ func main() {
 		`, tc.ID, tc.ProblemID, tc.Label, tc.Serial, tc.HasOutput, tc.IsSample)
 		if err != nil {
 			return
+		}
+		
+		// Upload dummy testcase data to S3
+		inKey := fmt.Sprintf("testcases/%s/%s/input.txt", tc.ProblemID.String(), tc.ID.String())
+		_, err = services.UploadFile(context.Background(), inKey, strings.NewReader("1 2\n"), "text/plain", 1024)
+		if err != nil {
+			log.Printf("Warning: failed to seed input for testcase %s: %v", tc.ID, err)
+		}
+		if tc.HasOutput {
+			outKey := fmt.Sprintf("testcases/%s/%s/output.txt", tc.ProblemID.String(), tc.ID.String())
+			_, err = services.UploadFile(context.Background(), outKey, strings.NewReader("3\n"), "text/plain", 1024)
+			if err != nil {
+				log.Printf("Warning: failed to seed output for testcase %s: %v", tc.ID, err)
+			}
 		}
 	}
 

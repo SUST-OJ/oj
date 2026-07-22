@@ -7,31 +7,36 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// SetupV1ProblemRoutes registers all problem draft and collaborator management endpoints under RequireAuth.
+// SetupV1ProblemRoutes registers all problem endpoints.
 func SetupV1ProblemRoutes(rg *gin.RouterGroup) {
 	problems := rg.Group("/problems")
-	problems.Use(v1_middlewares.RequireAuth())
-	{
-		problems.POST("", problems_ctrl.V1CreateProblemController)
-		problems.GET("", problems_ctrl.V1ListProblemsController)
-		problems.GET("/:id", problems_ctrl.V1GetProblemController)
-		problems.PUT("/:id", problems_ctrl.V1UpdateProblemController)
-		problems.DELETE("/:id", problems_ctrl.V1DeleteProblemController)
+	
+	// Public routes
+	problems.GET("", v1_middlewares.OptionalAuth(), problems_ctrl.V1ListProblemsController)
+	problems.GET("/:id", v1_middlewares.OptionalAuth(), problems_ctrl.V1GetProblemController)
 
-		problems.POST("/:id/collaborators", problems_ctrl.V1AddCollaboratorController)
-		problems.DELETE("/:id/collaborators/:user_id", problems_ctrl.V1RemoveCollaboratorController)
-		problems.PUT("/:id/lead", problems_ctrl.V1SetLeadCollaboratorController)
+	// Protected routes
+	authProblems := problems.Group("")
+	authProblems.Use(v1_middlewares.RequireAuth())
+	{
+		authProblems.POST("", problems_ctrl.V1CreateProblemController)
+		authProblems.PUT("/:id", problems_ctrl.V1UpdateProblemController)
+		authProblems.DELETE("/:id", problems_ctrl.V1DeleteProblemController)
+
+		authProblems.POST("/:id/collaborators", problems_ctrl.V1AddCollaboratorController)
+		authProblems.DELETE("/:id/collaborators/:user_id", problems_ctrl.V1RemoveCollaboratorController)
+		authProblems.PUT("/:id/lead", problems_ctrl.V1SetLeadCollaboratorController)
 
 		// Testcase endpoints
-		problems.POST("/:id/testcases/bulk", problems_ctrl.V1BulkUploadTestcasesController)
-		problems.PUT("/:id/testcases/sort", problems_ctrl.V1SortTestcasesController)
-		problems.PUT("/:id/testcases/:testcase_id", problems_ctrl.V1UpdateTestcaseController)
-		problems.GET("/:id/testcases", problems_ctrl.V1ListTestcasesController)
-		problems.GET("/:id/testcases/:testcase_id/file/:type", problems_ctrl.V1GetTestcaseFileController)
-		problems.DELETE("/:id/testcases/:testcase_id", problems_ctrl.V1DeleteTestcaseController)
+		authProblems.POST("/:id/testcases/bulk", problems_ctrl.V1BulkUploadTestcasesController)
+		authProblems.PUT("/:id/testcases/sort", problems_ctrl.V1SortTestcasesController)
+		authProblems.PUT("/:id/testcases/:testcase_id", problems_ctrl.V1UpdateTestcaseController)
+		authProblems.GET("/:id/testcases", problems_ctrl.V1ListTestcasesController)
+		authProblems.GET("/:id/testcases/:testcase_id/file/:type", problems_ctrl.V1GetTestcaseFileController)
+		authProblems.DELETE("/:id/testcases/:testcase_id", problems_ctrl.V1DeleteTestcaseController)
 
 		// Checker endpoints
-		problems.GET("/:id/checker", problems_ctrl.V1GetProblemCheckerController)
-		problems.PUT("/:id/checker", problems_ctrl.V1UpdateProblemCheckerController)
+		authProblems.GET("/:id/checker", problems_ctrl.V1GetProblemCheckerController)
+		authProblems.PUT("/:id/checker", problems_ctrl.V1UpdateProblemCheckerController)
 	}
 }

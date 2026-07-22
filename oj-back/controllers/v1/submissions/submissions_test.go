@@ -94,6 +94,7 @@ func TestCreateSubmissionSourceCodeSizeLimit(t *testing.T) {
 			ID:       studentID,
 			Type:     v1_models.UserTypeStudent,
 			Username: "student_sub",
+			Verified: true,
 		})
 		c.Next()
 	})
@@ -153,6 +154,7 @@ func TestSubmissionRateLimiting(t *testing.T) {
 			ID:       studentID,
 			Type:     v1_models.UserTypeStudent,
 			Username: "student_rate",
+			Verified: true,
 		})
 		c.Next()
 	})
