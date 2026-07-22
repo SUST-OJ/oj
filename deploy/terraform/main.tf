@@ -48,6 +48,31 @@ resource "digitalocean_database_user" "sustoj_user" {
   settings {}
 }
 
+# Grant the sustoj user full access to the public schema (required for PG 15+ migrations)
+resource "null_resource" "grant_schema_permissions" {
+  depends_on = [
+    digitalocean_database_user.sustoj_user,
+    digitalocean_database_db.sustoj_db,
+  ]
+
+  triggers = {
+    user_id = digitalocean_database_user.sustoj_user.id
+    db_id   = digitalocean_database_db.sustoj_db.id
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      PGPASSWORD="${digitalocean_database_cluster.postgres.password}" psql \
+        -h ${digitalocean_database_cluster.postgres.host} \
+        -p ${digitalocean_database_cluster.postgres.port} \
+        -U ${digitalocean_database_cluster.postgres.user} \
+        -d ${digitalocean_database_db.sustoj_db.name} \
+        "sslmode=require" \
+        -c "GRANT ALL ON SCHEMA public TO ${digitalocean_database_user.sustoj_user.name};"
+    EOT
+  }
+}
+
 # Managed Valkey Database (Redis Replacement)
 resource "digitalocean_database_cluster" "valkey" {
   name                 = "sustoj-valkey"
