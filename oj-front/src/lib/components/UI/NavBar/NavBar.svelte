@@ -42,7 +42,7 @@
 	<div class="flex w-full max-w-342 items-center justify-between px-4 md:px-6 lg:px-8">
 		<!-- Left: Logo + nav links -->
 		<div class="flex items-center gap-6">
-			<a href="/"><img class="w-16 cursor-pointer" src={LogoFull} alt="Logo" /></a>
+			<a href="/"><img class="h-8 w-auto cursor-pointer" src={LogoFull} alt="Logo" /></a>
 			<div class="flex gap-6">
 				<Anchor href="/problems" text="Problems" variant={AnchorVariant.ORANGE} />
 				<Anchor href="/submissions" text="Submissions" variant={AnchorVariant.ORANGE} />
