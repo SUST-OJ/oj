@@ -80,16 +80,13 @@ resource "random_id" "registry_suffix" {
   byte_length = 4
 }
 
-# Create the SUST OJ Project
-resource "digitalocean_project" "sustoj_project" {
-  name        = "SUST OJ"
-  description = "Production environment for SUST OJ"
-  purpose     = "Web Application"
-  environment = "Production"
+# Assign resources to the SUST OJ Project
+data "digitalocean_project" "sustoj_project" {
+  name = "SUST OJ"
 }
 
 resource "digitalocean_project_resources" "project_assignment" {
-  project = digitalocean_project.sustoj_project.id
+  project = data.digitalocean_project.sustoj_project.id
   resources = [
     digitalocean_kubernetes_cluster.k8s_cluster.urn,
     digitalocean_database_cluster.postgres.urn,
