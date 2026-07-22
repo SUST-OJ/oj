@@ -17,8 +17,8 @@ func SetupV1SubmissionRoutes(rg *gin.RouterGroup) {
 
 	// Public read routes — auth is optional (controllers check c.Get("current_user") defensively)
 	submissions.GET("", v1_middlewares.OptionalAuth(), submissions_ctrl.V1ListSubmissionsController)
-	submissions.GET("/:id", submissions_ctrl.V1GetSubmissionController)
-	submissions.GET("/:id/testcases", submissions_ctrl.V1GetSubmissionTestcasesController)
+	submissions.GET("/:id", v1_middlewares.OptionalAuth(), submissions_ctrl.V1GetSubmissionController)
+	submissions.GET("/:id/testcases", v1_middlewares.OptionalAuth(), submissions_ctrl.V1GetSubmissionTestcasesController)
 
 	// Authenticated write routes
 	authenticated := submissions.Group("")

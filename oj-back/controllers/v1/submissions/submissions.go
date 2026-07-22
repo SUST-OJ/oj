@@ -417,27 +417,27 @@ func V1GetSubmissionController(c *gin.Context) {
 	var problem v1_models.Problem
 	err = db.Get(&problem, `SELECT id, status FROM "sustoj"."Problems" WHERE id = $1`, submission.ProblemID)
 	if err == nil && problem.Status != v1_models.ProblemStatusPublished {
-		// Access control for draft/pending problems
+		// Access control for draft/pending problems: allowed for submission author, problem setter, or admin
 		var currentUser *v1_models.User
 		if val, exists := c.Get("current_user"); exists {
 			u := val.(v1_models.User)
 			currentUser = &u
 		}
 
-		isCollabOrAdmin := false
+		isAllowed := false
 		if currentUser != nil {
-			if currentUser.Type == v1_models.UserTypeAdmin {
-				isCollabOrAdmin = true
+			if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
+				isAllowed = true
 			} else {
 				var count int
-				db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+				_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
 				if count > 0 {
-					isCollabOrAdmin = true
+					isAllowed = true
 				}
 			}
 		}
 
-		if !isCollabOrAdmin {
+		if !isAllowed {
 			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
 				Success: false,
 				Error:   &v1_models.ApiError{Message: "Access denied: This problem is not public"},
@@ -475,11 +475,12 @@ func V1GetSubmissionTestcasesController(c *gin.Context) {
 
 	db := database.GetDB()
 
-	// Verify submission exists and fetch problem ID
+	// Verify submission exists and fetch problem ID & author ID
 	var submission struct {
 		ProblemID uuid.UUID `db:"problem_id"`
+		AuthorID  uuid.UUID `db:"author_id"`
 	}
-	err = db.Get(&submission, `SELECT problem_id FROM "sustoj"."Submissions" WHERE id = $1`, submissionID)
+	err = db.Get(&submission, `SELECT problem_id, author_id FROM "sustoj"."Submissions" WHERE id = $1`, submissionID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, v1_models.StatusResponse{
@@ -506,20 +507,20 @@ func V1GetSubmissionTestcasesController(c *gin.Context) {
 			currentUser = &u
 		}
 
-		isCollabOrAdmin := false
+		isAllowed := false
 		if currentUser != nil {
-			if currentUser.Type == v1_models.UserTypeAdmin {
-				isCollabOrAdmin = true
+			if currentUser.ID == submission.AuthorID || currentUser.Type == v1_models.UserTypeAdmin {
+				isAllowed = true
 			} else {
 				var count int
-				db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
+				_ = db.Get(&count, `SELECT COUNT(1) FROM "sustoj"."ProblemSetters" WHERE problem_id = $1 AND user_id = $2`, problem.ID, currentUser.ID)
 				if count > 0 {
-					isCollabOrAdmin = true
+					isAllowed = true
 				}
 			}
 		}
 
-		if !isCollabOrAdmin {
+		if !isAllowed {
 			c.JSON(http.StatusForbidden, v1_models.StatusResponse{
 				Success: false,
 				Error:   &v1_models.ApiError{Message: "Access denied: This problem is not public"},
