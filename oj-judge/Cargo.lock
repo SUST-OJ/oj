@@ -1563,7 +1563,7 @@ name = "oj-judge"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "futures-lite 1.13.0",
+ "futures-lite 2.6.1",
  "futures-util",
  "lapin",
  "nix",
