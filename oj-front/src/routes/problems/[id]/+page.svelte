@@ -7,6 +7,7 @@
 	import { Tag } from 'lucide-svelte';
 	import { api, PUBLIC_API_URL } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
+	import { renderMarkdown } from '$lib/markdown';
 	import { goto } from '$app/navigation';
 	import hljs from 'highlight.js';
 	import 'highlight.js/styles/github-dark.css';
@@ -390,16 +391,8 @@
 	});
 
 	// Markdown parsing helper
-	function parseMarkdown(text: string): string {
-		if (typeof window !== 'undefined' && (window as any).marked) {
-			try {
-				return (window as any).marked.parse(text);
-			} catch (e) {
-				console.error(e);
-			}
-		}
-		// Basic line break fallback
-		return text.replace(/\n/g, '<br/>');
+	function parseMarkdown(text: string | null | undefined): string {
+		return renderMarkdown(text);
 	}
 
 	// Svelte action to auto-render math equations in element using KaTeX

@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
+	import { renderMarkdown } from '$lib/markdown';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
 
 	// Parse draft ID if editing
@@ -421,8 +422,7 @@
 	// Markdown parsing helper
 	function parseMarkdown(text: string): string {
 		const _ = scriptsLoaded;
-		if (typeof window === 'undefined' || !(window as any).marked) return text;
-		return (window as any).marked.parse(text || '');
+		return renderMarkdown(text);
 	}
 
 	import { PUBLIC_API_URL } from '$lib/api';

@@ -135,7 +135,7 @@
 				highlightedCode = highlighted.value;
 			} catch (e) {
 				console.warn('Failed to highlight syntax', e);
-				highlightedCode = submission.source_code;
+				highlightedCode = '';
 			}
 		} else {
 			highlightedCode = '';
@@ -310,7 +310,7 @@
 								<span class="text-xs font-semibold uppercase tracking-wider">Execution / Compiler Feedback</span>
 							</div>
 							<div class="relative max-h-[500px] overflow-auto rounded-lg bg-[#101010] p-4 border border-[#232324]">
-								<pre class="font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text">{@html submission.status}</pre>
+								<pre class="font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#aaaaad] select-text">{submission.status}</pre>
 							</div>
 						</div>
 					{/if}
@@ -339,7 +339,7 @@
 							{/if}
 						</div>
 						<!-- Code Content -->
-						<pre class="pl-4 font-mono text-xs leading-relaxed whitespace-pre text-[#aaaaad] select-text md:text-sm"><code class="hljs !bg-transparent !p-0">{@html highlightedCode || submission.source_code}</code></pre>
+						<pre class="pl-4 font-mono text-xs leading-relaxed whitespace-pre text-[#aaaaad] select-text md:text-sm"><code class="hljs !bg-transparent !p-0">{#if highlightedCode}{@html highlightedCode}{:else}{submission.source_code}{/if}</code></pre>
 					</div>
 				</div>
 			</div>
