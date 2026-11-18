@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import { onMount } from 'svelte';
 	import Heading from '$lib/components/UI/Heading/Heading.svelte';
@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { authState } from '$lib/api/auth.svelte';
 
-	let username = $derived($page.params.username);
+	let username = $derived(page.params.username);
 	let data = $state<any>(null);
 	let loading = $state(true);
 	let error_message = $state('');

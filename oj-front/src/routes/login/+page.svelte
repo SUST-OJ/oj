@@ -4,7 +4,7 @@
 	import { api } from '$lib/api';
 	import { authState } from '$lib/api/auth.svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 
 	let username_or_email = $state('');
 	let password = $state('');
@@ -12,8 +12,8 @@
 	let error_message = $state('');
 	let field_errors = $state<Record<string, string>>({});
 
-	let signup_success = $derived($page.url.searchParams.get('signup_success') === 'true');
-	let reset_success = $derived($page.url.searchParams.get('reset_success') === 'true');
+	let signup_success = $derived(page.url.searchParams.get('signup_success') === 'true');
+	let reset_success = $derived(page.url.searchParams.get('reset_success') === 'true');
 
 	$effect(() => {
 		if (authState.user) {

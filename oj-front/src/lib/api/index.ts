@@ -1,12 +1,12 @@
 import createClient from 'openapi-fetch';
-import { env } from '$env/dynamic/public';
+import { PUBLIC_API_URL as API_URL_FROM_ENV } from '$app/env/public';
 import type { paths } from './schema';
 
 /**
  * The base URL of the backend API, loaded dynamically from SvelteKit environment
  * variables at runtime, falling back to the default backend port in development.
  */
-export const PUBLIC_API_URL = env.PUBLIC_API_URL || 'http://localhost:3437';
+export const PUBLIC_API_URL = API_URL_FROM_ENV || 'http://localhost:3437';
 
 /**
  * Creates a new instance of the API client.
