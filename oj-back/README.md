@@ -8,7 +8,7 @@ Go backend for the SUST Online Judge platform. Built with [Gin](https://github.c
 
 | Tool | Version | Install |
 |---|---|---|
-| Go | ≥ 1.22 | [go.dev](https://go.dev/dl/) |
+| Go | ≥ 1.26 | [go.dev](https://go.dev/dl/) |
 | Docker + Docker Compose | latest | [docker.com](https://www.docker.com/) |
 
 ---
@@ -18,8 +18,8 @@ Go backend for the SUST Online Judge platform. Built with [Gin](https://github.c
 ### 1. Clone and configure
 
 ```sh
-git clone <repo-url>
-cd oj-back
+git clone --recurse-submodules https://github.com/SUST-OJ/oj.git
+cd oj/oj-back
 
 cp .env.example .env
 # Edit .env if needed — defaults work out of the box for local dev
@@ -27,10 +27,16 @@ cp .env.example .env
 
 ### 2. Start infrastructure services
 
-Starts **PostgreSQL**, **RustFS (S3)**, **Mailpit (SMTP)**, **OpenTelemetry Collector**, and **Jaeger** in Docker:
+Starts **PostgreSQL**, **Redis**, **RabbitMQ**, **RustFS (S3)**, **Mailpit (SMTP)**, **OpenTelemetry Collector**, and **Jaeger** in Docker, along with a live-reloading containerized backend:
 
 ```sh
 make docker-dev-up
+```
+
+To run the backend natively instead, stop the container so port 3437 is free:
+
+```sh
+docker stop sustoj-backend-dev
 ```
 
 ### 3. Run database migrations
