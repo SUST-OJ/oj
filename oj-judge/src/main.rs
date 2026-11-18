@@ -17,7 +17,9 @@ use lapin::{
 use std::env;
 use tracing::{error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::WithExportConfig;
+use opentelemetry_sdk::{trace::SdkTracerProvider, Resource};
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Deserialize;
 use std::fs;
@@ -31,22 +33,21 @@ struct SubmissionTask {
     submission_id: Uuid,
 }
 
-fn init_tracing() -> Result<()> {
+fn init_tracing() -> Result<SdkTracerProvider> {
     let otel_addr = env::var("OTEL_COLLECTOR_ADDR").unwrap_or_else(|_| "http://localhost:4317".to_string());
-    
-    let tracer = opentelemetry_otlp::new_pipeline()
-        .tracing()
-        .with_exporter(
-            opentelemetry_otlp::new_exporter()
-                .tonic()
-                .with_endpoint(otel_addr),
-        )
-        .with_trace_config(
-            opentelemetry_sdk::trace::config().with_resource(opentelemetry_sdk::Resource::new(vec![
-                opentelemetry::KeyValue::new("service.name", env::var("SERVICE_NAME").unwrap_or_else(|_| "sustoj-judge".to_string())),
-            ])),
-        )
-        .install_batch(opentelemetry_sdk::runtime::Tokio)?;
+    let service_name = env::var("SERVICE_NAME").unwrap_or_else(|_| "sustoj-judge".to_string());
+
+    let exporter = opentelemetry_otlp::SpanExporter::builder()
+        .with_tonic()
+        .with_endpoint(otel_addr)
+        .build()?;
+
+    let provider = SdkTracerProvider::builder()
+        .with_batch_exporter(exporter)
+        .with_resource(Resource::builder().with_service_name(service_name).build())
+        .build();
+    opentelemetry::global::set_tracer_provider(provider.clone());
+    let tracer = provider.tracer("sustoj-judge");
 
     let telemetry = tracing_opentelemetry::layer().with_tracer(tracer);
     
@@ -61,12 +62,17 @@ fn init_tracing() -> Result<()> {
         .with(telemetry)
         .init();
 
-    Ok(())
+    Ok(provider)
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    init_tracing().context("Failed to initialize tracing")?;
+    // reqwest is built without a bundled crypto provider; use ring (shared with lapin's rustls).
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .map_err(|_| anyhow::anyhow!("Failed to install rustls crypto provider"))?;
+
+    let tracer_provider = init_tracing().context("Failed to initialize tracing")?;
 
     let config = Config::from_env();
     let backend_url = config.backend_url.clone();
@@ -200,7 +206,9 @@ async fn main() -> Result<()> {
         });
     }
 
-    opentelemetry::global::shutdown_tracer_provider();
+    if let Err(e) = tracer_provider.shutdown() {
+        error!("Failed to shut down tracer provider: {:?}", e);
+    }
     Ok(())
 }
 
