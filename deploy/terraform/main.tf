@@ -114,3 +114,27 @@ resource "digitalocean_project_resources" "project_assignment" {
   ]
 }
 
+# Allow external access to NGINX (hostNetwork) and ICMP (Ping) on worker nodes
+resource "digitalocean_firewall" "sustoj_web_firewall" {
+  name = "sustoj-web-firewall"
+
+  tags = ["k8s:${digitalocean_kubernetes_cluster.k8s_cluster.id}"]
+
+  inbound_rule {
+    protocol         = "tcp"
+    port_range       = "80"
+    source_addresses = ["0.0.0.0/0", "::/0"]
+  }
+
+  inbound_rule {
+    protocol         = "tcp"
+    port_range       = "443"
+    source_addresses = ["0.0.0.0/0", "::/0"]
+  }
+
+  inbound_rule {
+    protocol         = "icmp"
+    source_addresses = ["0.0.0.0/0", "::/0"]
+  }
+}
+
