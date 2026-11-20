@@ -98,7 +98,10 @@ kubectl create secret docker-registry ghcr-secret \
 
 ## 3. Continuous deployment
 
-`.github/workflows/deploy.yml` runs on every push to the `prod` branch. It:
+> [!NOTE]
+> The reference deployment has been taken down, so the deploy workflow is currently disabled in the repository's GitHub Actions settings. Re-enable it there (or with `gh workflow enable`) after re-provisioning.
+
+`.github/workflows/deploy.yml` builds and deploys the stack. When enabled, it runs on every push to the `prod` branch. It:
 
 1. checks out the repository with submodules
 2. builds the backend, frontend and judge images and pushes them to GHCR with the `latest` tag, using the GitHub Actions cache
