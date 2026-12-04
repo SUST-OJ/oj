@@ -12,7 +12,7 @@ serde_json = "1.0"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 uuid = { version = "1.6", features = ["serde", "v4"] }
-futures-lite = "1.13.0"
+futures-lite = "2.6.1"
 futures-util = "0.3.30"
 tempfile = "3.9.0"
 anyhow = "1.0.79"
